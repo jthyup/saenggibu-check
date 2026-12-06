@@ -422,13 +422,17 @@
   .guideHelp .lv.error{background:#ffe2dd;color:#c4554d}
   .guideHelp .lv.warn{background:#fdecc8;color:#9f6b17}
   .settingsBar{flex-wrap:wrap}
+  .setFileBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 4px 14px 26px;padding:10px 12px;background:#f7f6f3;border-radius:4px}
+  .setFileBar .hint{font-size:12.5px;color:var(--muted);flex:1;min-width:220px}
+  #setFileMsg{flex-basis:100%;font-size:13px;color:var(--accent)}
+  #setFileMsg:empty{display:none}
 </style>
 </head>
 <body>
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.25</span>
+  <span class="ver">초안 v0.26</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -546,6 +550,13 @@
 
   <details class="card" id="settingsBox">
     <summary>점검 규칙 설정 (기재요령 규칙 · 사용자 사전 · 예외 단어)</summary>
+    <div class="setFileBar">
+      <button class="primary" id="importSettings" title="내보낸 설정 파일(.json)을 불러와 이 화면에 채움">📂 설정 파일 불러오기</button>
+      <button id="exportSettings" title="이 컴퓨터의 설정(규칙·사전·예외 단어)을 파일로 저장 — 다른 컴퓨터나 다른 선생님께 옮길 때">💾 설정을 파일로 내보내기</button>
+      <input type="file" id="setFile" accept=".json,application/json" hidden>
+      <span class="hint">받은 설정 파일이 있으면 불러오기만 하면 됩니다. 내 설정을 다른 컴퓨터·다른 선생님께 옮길 땐 내보내기.</span>
+      <span id="setFileMsg"></span>
+    </div>
     <div class="settings">
       <div>
         <h3>PDF 읽기 · 검사 범위</h3>
@@ -616,9 +627,6 @@
     <div class="settingsBar">
       <button class="primary" id="saveSettings">설정 저장</button>
       <button id="resetSettings">기본값으로 되돌리기</button>
-      <button id="exportSettings" title="이 컴퓨터의 설정(규칙·사전·예외 단어)을 파일로 저장 — 다른 컴퓨터나 다른 선생님께 옮길 때">설정을 파일로 내보내기</button>
-      <button id="importSettings" title="내보낸 설정 파일(.json)을 불러와 이 화면에 채움">설정 파일 불러오기</button>
-      <input type="file" id="setFile" accept=".json,application/json" hidden>
       <span id="settingsMsg" style="font-size:13px;color:var(--muted);align-self:center"></span>
     </div>
   </details>
@@ -1740,7 +1748,7 @@ const SET_FIELDS = ['cautionWords', 'userDict', 'exceptions', 'negWords', 'scope
 $('exportSettings').onclick = () => {
   const data = {app:'생활기록부 맞춤법 점검기', kind:'설정', saved:stamp(), settings:currentSettingsRaw()};
   download(`점검기_설정_${stamp()}.json`, JSON.stringify(data, null, 2), 'application/json;charset=utf-8');
-  $('settingsMsg').textContent = '설정을 파일로 내보냈습니다. (다운로드 폴더)';
+  $('setFileMsg').textContent = '설정을 파일로 내보냈습니다. (다운로드 폴더)';
 };
 $('importSettings').onclick = () => $('setFile').click();
 $('setFile').onchange = async e => {
@@ -1749,14 +1757,14 @@ $('setFile').onchange = async e => {
   let s;
   try { const d = JSON.parse(await file.text()); s = d && d.settings ? d.settings : d; } catch(err){ s = null; }
   if (!s || typeof s !== 'object' || !SET_FIELDS.some(k => typeof s[k] === 'string')){
-    $('settingsMsg').textContent = '점검기 설정 파일이 아닙니다. [설정을 파일로 내보내기]로 만든 .json 파일을 골라 주세요.'; return;
+    $('setFileMsg').textContent = '점검기 설정 파일이 아닙니다. [설정을 파일로 내보내기]로 만든 .json 파일을 골라 주세요.'; return;
   }
   if (!confirm(`‘${file.name}’의 설정으로 지금 설정을 바꿀까요?\n(파일에 없는 칸은 그대로 둡니다)`)) return;
   for (const k of SET_FIELDS) if (typeof s[k] === 'string') $(k).value = s[k];
   if (s.cats && typeof s.cats === 'object') document.querySelectorAll('[data-cat]').forEach(cb => { if (cb.dataset.cat in s.cats) cb.checked = s.cats[cb.dataset.cat] !== false; });
   $('saveSettings').click();
   const n = $('cautionWords').value.split('\n').filter(l => l.trim()).length;
-  $('settingsMsg').textContent = `‘${file.name}’ 설정을 불러와 저장했습니다. (기재요령 규칙 ${n}줄)`;
+  $('setFileMsg').textContent = `‘${file.name}’ 설정을 불러와 저장했습니다. (기재요령 규칙 ${n}줄)`;
   if (viewMode === 'batch') refreshBatch();
 };
 
