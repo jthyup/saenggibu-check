@@ -435,13 +435,21 @@
 .attBox .attN{font-size:12.5px;color:#787774}
 .attBox .attL{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
 .attBox .attP{background:#f1f1ef;border-radius:4px;padding:1px 8px;font-size:13.5px;cursor:pointer} .attBox .attP:hover{background:#e3e2e0} .attBox .attP small{color:#9b9a97}
+/* 틀린 곳 형광펜 + 고른 곳 표시 (v0.35) */
+#view mark,#stuView mark{border-bottom:0;padding:1px 2px;color:inherit}
+#view mark.error,#stuView mark.error{background:rgba(255,110,90,.42)}
+#view mark.warn,#stuView mark.warn{background:rgba(255,212,0,.6)}
+#view mark.info,#stuView mark.info{background:rgba(110,165,255,.32)}
+#view mark.cur,#stuView mark.cur{outline:2.5px solid #e03e3e;outline-offset:1px;box-shadow:0 0 0 5px rgba(224,62,62,.15)}
+#results .item{cursor:pointer}
+#results .item.cur{box-shadow:0 0 0 2px #e03e3e}
 </style>
 </head>
 <body>
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.34</span>
+  <span class="ver">초안 v0.35</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -2388,7 +2396,7 @@ function render(){
     box.innerHTML = '<div class="attT">📋 출결 확인</div>' + ag.map(g =>
       `<div class="attG ${g.level}"><b>${h(g.title)}</b> <span class="n">${g.items.length}명</span>${g.note ? `<div class="attN">${h(g.note)}</div>` : ''}` +
       `<div class="attL">${g.items.map(x => `<span class="attP" data-id="${x.f.id}" title="본문에서 보기">${h(x.who)}${x.extra ? ` <small>${h(x.extra)}</small>` : ''}</span>`).join('')}</div></div>`).join('');
-    box.addEventListener('click', e => { const p = e.target.closest('.attP'); if (p){ const f = findings[+p.dataset.id]; if (f) gotoFinding(f); } });
+    box.addEventListener('click', e => { const p = e.target.closest('.attP'); if (p){ const f = findings[+p.dataset.id]; if (f) showFinding(f); } });
     resultsEl.appendChild(box);
   }
   if (!findings.length){
@@ -2447,8 +2455,9 @@ function render(){
         const v = prompt(`‘${f.wrong}’을(를) 무엇으로 고칠까요?`, /^\(.*\)$/.test(f.sug || '') ? f.wrong : f.sug);
         if (v !== null && v !== f.wrong) applyFix(f, v);
       }
-      else if (act === 'goto') gotoFinding(f);
+      else if (act === 'goto') showFinding(f);
       else if (act === 'ignore'){ ignored.add(f.id); render(); }
+      else if (!e.target.closest('button')) showFinding(f);
       else if (act === 'except'){ addException(f.wrong); }
     });
     resultsEl.appendChild(el);
@@ -2507,7 +2516,8 @@ function fmt(s){ return h(s).replace(/【(\d+)쪽】/g, '<span class="pg">$1쪽<
 viewEl.addEventListener('click', e => {
   const m = e.target.closest('mark'); if (!m) return;
   const card = resultsEl.querySelector(`.item[data-id="${m.dataset.id}"]`);
-  if (card){ resultsEl.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); card.classList.add('sel'); card.scrollIntoView({block:'center', behavior:'smooth'}); }
+  markCur(m);
+  if (card){ resultsEl.querySelectorAll('.sel,.cur').forEach(x => x.classList.remove('sel', 'cur')); card.classList.add('sel', 'cur'); card.scrollIntoView({block:'center', behavior:'smooth'}); }
 });
 
 // 탭
@@ -2559,7 +2569,8 @@ function renderStuView(){
 $('stuView').addEventListener('click', e => {
   const m = e.target.closest('mark'); if (!m) return;
   const card = resultsEl.querySelector(`.item[data-id="${m.dataset.id}"]`);
-  if (card){ resultsEl.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); card.classList.add('sel'); card.scrollIntoView({block:'center', behavior:'smooth'}); }
+  markCur(m);
+  if (card){ resultsEl.querySelectorAll('.sel,.cur').forEach(x => x.classList.remove('sel', 'cur')); card.classList.add('sel', 'cur'); card.scrollIntoView({block:'center', behavior:'smooth'}); }
 });
 
 // ---- 원본 보기: 불러온 PDF를 쪽 그림으로 (내장 pdf.js, 이 컴퓨터 안에서만) ----
@@ -2737,15 +2748,23 @@ $('pdfView').addEventListener('click', e => {
   if (card){ resultsEl.querySelectorAll('.sel').forEach(x => x.classList.remove('sel')); card.classList.add('sel'); card.scrollIntoView({block:'center', behavior:'smooth'}); }
 });
 
+// 결과 카드를 누름 → 왼쪽에 그 자리를 보여 줌 (편집 칸이면 형광펜이 보이는 [학생별 보기]나 [점검 결과 표시]로 바꿈)
+function showFinding(f){
+  if (curTab === 'edit') showTab(lastScope && lastScope.regions && lastScope.regions.length ? 'stu' : 'view');
+  resultsEl.querySelectorAll('.item.cur').forEach(x => x.classList.remove('cur'));
+  const card = resultsEl.querySelector(`.item[data-id="${f.id}"]`); if (card) card.classList.add('cur');
+  gotoFinding(f);
+}
+const markCur = m => { document.querySelectorAll('#view mark.cur,#stuView mark.cur').forEach(x => x.classList.remove('cur')); m.classList.add('cur'); };
 function gotoFinding(f){
   if (curTab === 'pdf' && origPdfs.length){ gotoPdfPage(pageAt(f.start), f); return; }
   if (curTab === 'stu'){
     const m = $('stuView').querySelector(`mark[data-id="${f.id}"]`);
-    if (m){ m.scrollIntoView({block:'center', behavior:'smooth'}); m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1200); return; }
+    if (m){ markCur(m); m.scrollIntoView({block:'center', behavior:'smooth'}); m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1200); return; }
   }
   if (viewEl.style.display !== 'none'){
     const m = viewEl.querySelector(`mark[data-id="${f.id}"]`);
-    if (m){ m.scrollIntoView({block:'center', behavior:'smooth'}); m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1200); return; }
+    if (m){ markCur(m); m.scrollIntoView({block:'center', behavior:'smooth'}); m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1200); return; }
   }
   showTab('edit');
   textEl.focus(); textEl.setSelectionRange(f.start, f.end);
