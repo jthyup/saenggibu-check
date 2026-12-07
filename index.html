@@ -432,7 +432,7 @@
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.26</span>
+  <span class="ver">초안 v0.27</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -600,8 +600,10 @@
           <div><code>*학원 | 금지 | 사교육 기관명</code> → <code>*</code>는 아무 글자나 (영어학원, 태권도학원…)</div>
           <div><code>방과후 => 방과후학교 | 확인 | 정식 이름으로</code> → 바꿀 말까지 알려 줌 ([고치기] 가능)</div>
           <div>수준: <b>금지</b>(=오류) · <b>확인</b>(=확인 권장, 생략하면 이것) · <b>참고</b></div>
+          <div><code>[행특] 체험학습 | 확인 | …</code> → 맨 앞 [교과]·[창체]·[행특]·[출결]은 그 영역에서만 (쉼표로 여러 개: <code>[행특,창체]</code>)</div>
         </div>
         <textarea id="cautionWords" spellcheck="false" style="height:220px"></textarea>
+        <div style="margin-top:6px"><button class="small" id="resetGuide" title="기재요령 규칙 칸만 점검기에 들어 있는 최신 기본 규칙으로 바꿉니다 (다른 칸은 그대로)">기재요령 규칙만 최신 기본값으로</button></div>
       </div>
       <div>
         <h3>검사할 영역</h3>
@@ -714,7 +716,12 @@ const Engine = (() => {
   //   표현 => 바꿀 말 | 수준 | 설명
   //   *는 '아무 글자나'(예: *학원 → 태권도학원, 영어학원)
   function parseGuide(line){
-    const cells = String(line).split('|').map(x => x.trim());
+    let secs = null;   // [교과] [창체] [행특] [출결] (쉼표로 여러 개) → 그 영역에서만
+    line = String(line).replace(/^\s*\[([^\]]+)\]\s*/, (all, g) => {
+      const map = {교과:'subj', 창체:'act', 행특:'beh', 출결:'att'};
+      secs = g.split(/[,·\/\s]+/).map(x => map[x]).filter(Boolean); if (!secs.length) secs = null; return '';
+    });
+    const cells = line.split('|').map(x => x.trim());
     const [w0, to = ''] = cells[0].split(/\s*=>\s*/);
     const w = (w0 || '').trim();
     if (!w.replace(/\*/g, '').trim()) return null;
@@ -722,8 +729,11 @@ const Engine = (() => {
     if (lv && !/^(금지|오류|불가|확인|주의|참고)/.test(lv)){ note = cells.slice(1).join(' | '); lv = ''; }
     const level = /^(금지|오류|불가)/.test(lv) ? 'error' : /^참고/.test(lv) ? 'info' : 'warn';
     const re = w.split('*').map(esc).join('[가-힣A-Za-z0-9]*');
-    return {w, re, to:to.trim(), level, note:note.trim()};
+    return {w, re, to:to.trim(), level, note:note.trim(), secs};
   }
+
+  // 기재요령에서 영문으로 써도 되는 일반화된 말
+  const EN_OK = new Set(['CEO','PD','UCC','IT','POP','CF','TV','PAPS','SNS','PPT']);
 
   // ---- 규칙 목록 ----
   // 각 규칙: {cat, level, re, test?(m,text), sug(m) 또는 문자열, msg}
@@ -803,18 +813,38 @@ const Engine = (() => {
 
     // 4) 기재요령
     add({cat:'기재요령', level:'error', re:/[ㄱ-ㅎㅏ-ㅣ]+/g, sug:'(삭제)', msg:'한글 자모만 단독으로 쓰였습니다(이모티콘·오타).'});
-    add({cat:'기재요령', level:'warn', re:/[A-Za-z][A-Za-z0-9&.\-]*/g, sug:'(한글 표기 검토)', msg:'영문 표기입니다. 기재요령의 영문 사용 기준을 확인하세요.'});
-    add({cat:'기재요령', level:'warn', re:/[~@#$%^&*_=+|\\<>※★☆♥♡♪▶◆◇■□●○→←↑↓;]/g, test:(m,t) => !(m[0]==='*' && (t[m.index-1]==='*' || t[m.index+1]==='*')), sug:'(삭제 또는 다른 표현)', msg:'특수문자 사용을 확인하세요.'});
+    add({cat:'기재요령', level:'warn', re:/[A-Za-z][A-Za-z0-9&.\-]*/g, test:m => !EN_OK.has(m[0].replace(/\.+$/, '').toUpperCase()), sug:'(한글 표기 검토)', msg:'영문 표기입니다. 한글로 쓰되 외국인 성명, 도서명·저자명, 일반화된 말(CEO, PD, UCC, IT, POP, CF, TV, PAPS, SNS, PPT 등)만 영문 가능.'});
+    add({cat:'기재요령', level:'warn', re:/-/g, test:(m, t) => !(/[\d.]/.test(t[m.index-1] || '') && /\d/.test(t[m.index+1] || '')), sug:'(삭제 또는 다른 표현)', msg:'특수문자(-) 사용을 지양합니다. (날짜 기간·반 번호 사이의 -는 괜찮음)'});
+    // 기간(임원 재임기간 등): 2026.08.25.-2027.02.28. 처럼 연월일 온점, 점 3개
+    const p2 = x => String(x).padStart(2, '0');
+    const RANGE = /(?<!\d)(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})\.?\s*[-~]\s*(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})\.?(?!\d)/g;
+    const rangeOk = m => `${m[1]}.${p2(m[2])}.${p2(m[3])}.-${m[4]}.${p2(m[5])}.${p2(m[6])}.`;
+    add({cat:'기재요령', level:'error', re:RANGE, test:m => m[0] !== rangeOk(m), sug:rangeOk, msg:'기간은 ‘2026.08.25.-2027.02.28.’처럼 연월일을 온점으로 쓰고 날짜마다 점 3개를 찍습니다.'});
+    if (cfg.grade === 6) add({cat:'기재요령', level:'warn', re:new RegExp(RANGE.source, 'g'), test:m => +m[5] === 2, sug:'(졸업일까지)', msg:'6학년은 임원 재임기간을 졸업일까지만 입력합니다.'});
+    // 임원: 전교·학년·학급 + 재임기간
+    add({cat:'기재요령', level:'warn', secs:['act'], re:/부?(?:회장|반장)/g, test:(m, t) => {
+      const after = t.slice(m.index + m[0].length);
+      if (/^[가-힣]*\s*선거/.test(after) || /^단/.test(after)) return false;
+      const before = t.slice(Math.max(0, m.index - 16), m.index);
+      return !(/전교|학년|학급|학생자치회|반\s*$/.test(before) && /^[^.\n]{0,40}\d{4}\.\d/.test(after));
+    }, sug:'(전교·학급 + 재임기간)', msg:'임원은 ‘2학기 학급 회장(2026.08.25.-2027.02.28.)’처럼 전교·학년·학급과 재임기간을 함께 적습니다.'});
+    // 봉사활동 내용은 ‘~기’, ‘~활동’으로
+    add({cat:'기재요령', level:'warn', re:/(\d{4}\.\d{1,2}\.\d{1,2}\.?)[ \t]+([^()\n]+?)[ \t]*\(\d+(?:\.\d+)?[ \t]*시간\)/g, test:m => !/(기|활동)$/.test(m[2].trim()), sug:'(~기 / ~활동)', msg:'봉사활동 내용의 끝맺음은 ‘~기’, ‘~활동’으로 입력합니다.'});
+    // 학교스포츠클럽은 클럽명만 (활동시간 삭제됨)
+    add({cat:'기재요령', level:'warn', re:/스포츠클럽\)?[ \t]*\(?[ \t]*\d+[ \t]*시간/g, sug:'(클럽명만)', msg:'학교스포츠클럽은 클럽명만 입력합니다. (활동시간은 삭제됨)'});
+    add({cat:'기재요령', level:'warn', re:/[~@#$%^&*_=+|\\<>※★☆♥♡♪▶◆◇■□●○→←↑↓;×÷]/g, test:(m,t) => !(m[0]==='*' && (t[m.index-1]==='*' || t[m.index+1]==='*')), sug:'(삭제 또는 다른 표현)', msg:'특수문자 사용을 확인하세요.'});
     for (const line of (cfg.cautionWords||[])){
       const g = parseGuide(line); if (!g) continue;
-      add({cat:'기재요령', level:g.level, re:new RegExp(g.re,'gi'),
+      add({cat:'기재요령', level:g.level, re:new RegExp(g.re,'gi'), secs:g.secs,
         test:(m, t) => { const k = g.to ? g.to.indexOf(m[0]) : -1; return !(k >= 0 && t.substr(m.index - k, g.to.length) === g.to); },   // 이미 바른 말로 쓴 곳은 건너뜀
         sug:g.to || (g.level === 'error' ? '(삭제 또는 다른 표현)' : '(기재 가능 여부 확인)'),
         msg:g.note ? `기재요령: ${g.note}` : (g.level === 'error' ? `기재요령에서 쓰지 않도록 한 ‘${g.w}’입니다.` : `기재요령 주의어 ‘${g.w}’입니다. 기재 가능한 내용인지 확인하세요.`)});
     }
 
     // 5) 종결어미 (명사형 종결 권장)
-    add({cat:'종결어미', level:'info', re:/([가-힣]*[다요])(?=\.(\s|$))/g, sug:'(~함. / ~임. / ~음.)',
+    // ㅁ 받침(~함·~임·~음·~떠올림)으로 끝났는데 마침표 없음
+    add({cat:'문장부호', level:'warn', re:/[가-힣](?=[ \t]*(?:\n|$))/g, test:(m, t) => jong(m[0]) === 16 && /[가-힣]/.test(t[m.index-1] || ''), sug:m => m[0] + '.', msg:'문장 끝에 마침표를 찍습니다. (~함. ~임. ~음.)'});
+    add({cat:'종결어미', level:'warn', re:/([가-힣]*[다요])(?=\.(\s|$))/g, sug:'(~함. / ~임. / ~음.)',
       msg:'학교생활기록부 문장은 보통 ‘~함.’, ‘~임.’처럼 명사형으로 끝맺습니다.'});
 
     // 6) 표현
@@ -874,7 +904,7 @@ const Engine = (() => {
         if (m[0].length === 0){ r.re.lastIndex++; continue; }
         if (r.test && !r.test(m, text)) continue;
         const sug = typeof r.sug === 'function' ? r.sug(m) : r.sug;
-        found.push({cat:r.cat, level:r.level, start:m.index, end:m.index+m[0].length, wrong:m[0], sug, msg:r.msg});
+        found.push({cat:r.cat, level:r.level, start:m.index, end:m.index+m[0].length, wrong:m[0], sug, msg:r.msg, secs:r.secs});
       }
     }
     const blocks = splitBlocks(text);
@@ -1029,6 +1059,9 @@ const TBL_KINDS = [   // 위에서부터 차례로 맞춰 봄
   {kind:'skip', re:/비고/},
 ];
 const TBL_ORDER = ['subj', 'act', 'vol', 'beh', 'attNote'];
+const ATT_KEYS = [['days', /수업/, '수업일수'], ['abs', /결석/, '결석'], ['late', /지각/, '지각'], ['early', /조퇴/, '조퇴'], ['res', /결과/, '결과']];
+const attKey = label => { const n = (label || '').replace(/\s+/g, ''); const k = ATT_KEYS.find(a => a[1].test(n)); return k ? k[0] : null; };
+const attLine = att => att ? '출결 숫자: ' + ATT_KEYS.filter(a => att[a[0]] != null).map(a => `${a[2]} ${att[a[0]]}`).join(' · ') : '';
 const nsp = s => s.replace(/\s+/g, '');
 
 function headerParts(parts){
@@ -1177,6 +1210,16 @@ function tableToLines(pagesInfo, pageBase){
     const content = splitAcross(pi.parts.filter(p => p.y < L.headerBottom && p.y > vBottom - 2 && p.s.trim()), xs);
     // 학생 줄 경계: 내용 칸들을 가로지르는 가로줄
     const behIv = iv.find(v => v.c.kind === 'beh');
+    // 출결 숫자 칸: 행동특성 칸과 출결 특기사항 칸 사이의 세로줄 칸이 5개면 차례로 수업일수·결석·지각·조퇴·결과
+    // (머리 글자가 옆 칸 글자와 섞여 읽히는 PDF가 있어 머리 글자보다 선을 먼저 믿음)
+    let attIv = [];
+    const noteIv = iv.find(v => v.c.kind === 'attNote');
+    if (behIv && noteIv && xs.length >= 3 && isFinite(behIv.b) && isFinite(noteIv.a)){
+      const bs = [...new Set([behIv.b, ...xs.filter(x => x > behIv.b && x < noteIv.a), noteIv.a].map(x => Math.round(x * 2) / 2))].sort((a,b) => a - b);
+      const cells = []; for (let i = 0; i + 1 < bs.length; i++) if (bs[i+1] - bs[i] > 4) cells.push({a:bs[i], b:bs[i+1]});
+      if (cells.length === ATT_KEYS.length) attIv = cells.map((c, i) => ({...c, key:ATT_KEYS[i][0]}));
+    }
+    if (!attIv.length) attIv = iv.filter(v => v.c.kind === 'num' && attKey(v.c.label)).map(v => ({a:v.a, b:v.b, key:attKey(v.c.label)}));
     let bounds = (R && R.hy || []).filter(h => h.y < L.headerBottom - 1 && h.x1 <= (subjIv ? subjIv.a : 0) + 8 && h.x2 >= (behIv ? behIv.a : 0)).map(h => h.y);
     if (!bounds.length){   // 가로줄이 없으면 출결 '수업일수' 숫자(줄 맨 위)를 학생 줄 시작으로
       const numIv = iv.find(v => v.c.kind === 'num');
@@ -1201,6 +1244,10 @@ function tableToLines(pagesInfo, pageBase){
       if (cur !== prev){
         if (clsBreak){ cur.cls = clsBreak; clsBreak = null; }
         else if (!labeled && num === '1' && prev && +prev.num > 1) cur.cls = '?';   // 반 표시가 없는 양식: 번호가 1번으로 돌아감
+      }
+      for (const v of attIv){     // 출결 숫자(수업일수·결석·지각·조퇴·결과) → 개근 점검용
+        const d = ps.filter(p => p.x + 0.8 >= v.a && p.x + 0.8 < v.b).map(p => p.s.trim()).join('').match(/\d+/);
+        if (d){ cur.att = cur.att || {}; if (cur.att[v.key] == null) cur.att[v.key] = +d[0]; }
       }
       for (const v of iv){
         if (!v.c.sec) continue;
@@ -1233,9 +1280,11 @@ function tableToLines(pagesInfo, pageBase){
     const label = [s.num ? `${s.num}번` : '', s.name].filter(Boolean).join(' ') || `${i + 1}번째 학생(번호 못 찾음)`;
     out.push('', `성명: ${label}`);
     for (const k of TBL_ORDER){
-      const segs = s.cols[k]; if (!segs) continue;
-      mark(segs[0].page); out.push(`【${secOf(k)}】`);   // 【영역】: 이 아래는 모두 내용 칸
-      for (const g of segs){ mark(g.page); out.push(...g.lines); }
+      const segs = s.cols[k], attL = k === 'attNote' ? attLine(s.att) : '';
+      if (!segs && !attL) continue;
+      mark(segs ? segs[0].page : s.page); out.push(`【${secOf(k)}】`);   // 【영역】: 이 아래는 모두 내용 칸
+      if (attL) out.push(attL);
+      for (const g of segs || []){ mark(g.page); out.push(...g.lines); }
     }
   });
   return {lines:out, students:students.length, classes:clsN, firstCls:labeled ? (pending.find(l => CLS_RE.test(l)) || '').match(CLS_RE) : null};
@@ -1268,17 +1317,25 @@ async function extractPdf(file, onProgress){
 
 // PDF 파일 → 점검기 본문. 종합일람표 모양이면 표 읽기, 아니면 줄 단위 읽기
 // 반환: {text, pages(쪽 수), scan(글자가 거의 없음), table(표 읽기 사용), students}
+// 나이스 출력물 오른쪽 아래 꼬리말 '학교/2026.12.07 08:36/10.51.***.73/이름' → 점검 대상 아님
+const PRINT_FOOT = /\d{4}\.\d{1,2}\.\d{1,2}\.?\s+\d{1,2}:\d{2}\s*\/\s*[\d.*]+/;
+const dropFoot = t => t.split('\n').filter(l => !PRINT_FOOT.test(l)).join('\n');
 async function pdfToText(file, onProgress, opt = {}){
   const info = await extractPdf(file, onProgress);
+  // 출력 꼬리말(학교/날짜 시각/IP/이름)은 표 칸 경계에 잘리기 전에 그 줄째로 뺌
+  for (const pi of info){
+    const foot = pi.parts.filter(p => PRINT_FOOT.test(p.s) || /\d{1,3}\.\d{1,3}\.\*+\.\d{1,3}/.test(p.s));
+    if (foot.length) pi.parts = pi.parts.filter(p => !foot.some(f => Math.abs(f.y - p.y) < 1.5));
+  }
   const chars = info.reduce((s, p) => s + p.parts.reduce((t, q) => t + q.s.trim().length, 0), 0);
   const scan = chars < info.length * 20, base = opt.pageBase || 0;
   if (info.some(p => p.layout)){
     const r = tableToLines(info, base);
-    return {text:r.lines.join('\n').replace(/^\n+/, ''), pages:info.length, scan, table:true, students:r.students, classes:r.classes, firstCls:r.firstCls};
+    return {text:dropFoot(r.lines.join('\n')).replace(/^\n+/, ''), pages:info.length, scan, table:true, students:r.students, classes:r.classes, firstCls:r.firstCls};
   }
   let pages = info.map(p => partsToLines(p.parts));
   if (opt.strip) pages = stripHeadersFooters(pages, keepLineFn());
-  return {text:pages.map((lines, i) => `【${base + i + 1}쪽】\n` + joinLines(lines, opt.mode || 'keep')).join('\n\n'), pages:info.length, scan, table:false};
+  return {text:dropFoot(pages.map((lines, i) => `【${base + i + 1}쪽】\n` + joinLines(lines, opt.mode || 'keep')).join('\n\n')), pages:info.length, scan, table:false};
 }
 
 // 여러 쪽에 반복되는 줄(머리말·꼬리말) 제거
@@ -1613,7 +1670,7 @@ let hwpx = null;   // HWPX 작업 중일 때의 문서 모델
 const DEFAULTS = {
   userDict: '',
   exceptions: '',
-  cautionWords: ['학원','과외','학습지','인강','토익','토플','TOEIC','TOEFL','TEPS','HSK','JLPT','어학연수','자격증','인증시험','급수','교외 대회','교외대회','해외','특허','논문','유튜브','카카오톡'].join('\n'),
+  cautionWords: ["*학원 | 금지 | 사교육 기관명은 적지 않음 (대·기·상·강, 기재요령 18쪽)", "*교습소 | 금지 | 사교육 기관명은 적지 않음 (대·기·상·강)", "*아카데미 | 금지 | 기관명·상호명은 적지 않음 (대·기·상·강)", "*대학교 | 금지 | 구체적인 대학명은 적지 않음 (대·기·상·강)", "강사 | 확인 | 강사명은 적지 않음 (대·기·상·강)", "과외 | 금지 | 사교육 유발 요인은 어떤 항목에도 적지 않음 (기재요령 18쪽)", "학습지 | 금지 | 사교육 유발 요인은 어떤 항목에도 적지 않음 (기재요령 18쪽)", "인강 | 금지 | 사교육 유발 요인은 어떤 항목에도 적지 않음", "토익 | 금지 | 공인어학시험 성적은 입력하지 않음", "토플 | 금지 | 공인어학시험 성적은 입력하지 않음", "텝스 | 금지 | 공인어학시험 성적은 입력하지 않음", "TOEIC | 금지 | 공인어학시험 성적은 입력하지 않음", "TOEFL | 금지 | 공인어학시험 성적은 입력하지 않음", "TEPS | 금지 | 공인어학시험 성적은 입력하지 않음", "HSK | 금지 | 공인어학시험 성적은 입력하지 않음", "JLPT | 금지 | 공인어학시험 성적은 입력하지 않음", "자격증 | 금지 | 각종 자격증은 입력하지 않음", "인증 | 확인 | 교내외 인증 사항은 입력하지 않음", "급수 | 확인 | 자격·인증 급수는 입력하지 않음", "수상 | 금지 | 수상실적은 입력하지 않음", "상장 | 금지 | 수상실적은 입력하지 않음", "최우수상 | 금지 | 수상실적은 입력하지 않음", "우수상 | 금지 | 수상실적은 입력하지 않음", "장려상 | 금지 | 수상실적은 입력하지 않음", "입상 | 금지 | 수상실적은 입력하지 않음", "교외 대회 | 금지 | 교외 대회 참가 내용은 입력하지 않음", "교외대회 | 금지 | 교외 대회 참가 내용은 입력하지 않음", "*대회 | 확인 | 각종 대회 참여 실적은 입력하지 않음", "[행특] *대회 | 금지 | 각종 대회 참여 실적은 행동특성 및 종합의견에 절대 입력하지 않음", "해외 봉사 | 금지 | 해외 봉사활동 실적은 입력하지 않음", "해외봉사 | 금지 | 해외 봉사활동 실적은 입력하지 않음", "어학연수 | 금지 | 해외 어학연수는 입력하지 않음", "해외 | 확인 | 해외 활동은 입력할 수 없는 경우가 많음", "*소학교 | 금지 | 외국학교명은 입력하지 않음", "국제학교 | 금지 | 외국학교명은 입력하지 않음", "입학초기 적응활동 | 금지 | 1학년 입학초기 적응활동은 기재하지 않음 (2020학년도부터)", "특수학급 => 개별화 교육 | 확인 | 특수학급 학생임을 직접 드러내는 말은 지양 (필요하면 ‘개별화 교육’)", "도움반 | 확인 | 특수학급 학생임을 직접 드러내는 말은 지양", "특수교육대상 | 확인 | 특수학급 학생임을 직접 드러내는 말은 지양", "남자답게 | 확인 | 성차별적 표현 지양 (민원 소지)", "여자답게 | 확인 | 성차별적 표현 지양 (민원 소지)", "남자다운 | 확인 | 성차별적 표현 지양 (민원 소지)", "여자다운 | 확인 | 성차별적 표현 지양 (민원 소지)", "여성스러운 | 확인 | 성차별적 표현 지양 (민원 소지)", "남성스러운 | 확인 | 성차별적 표현 지양 (민원 소지)", "외모 | 확인 | 외모 관련 표현 지양 (민원 소지)", "예쁜 | 확인 | 외모 관련 표현 지양 (민원 소지)", "잘생긴 | 확인 | 외모 관련 표현 지양 (민원 소지)", "귀여운 | 확인 | 외모 관련 표현 지양 (민원 소지)", "것 같음 | 확인 | 추측성 표현 지양 (민원 소지)", "것같음 | 확인 | 추측성 표현 지양 (민원 소지)", "듯함 | 확인 | 추측성 표현 지양 (민원 소지)", "아마 | 확인 | 추측성 표현 지양 (민원 소지)", "[행특,창체] 영재 | 확인 | 영재교육 내용은 교과학습발달상황(관련 교과)에만 입력", "[행특,창체] 발명교실 | 확인 | 발명교실 이수 내용은 관련 교과(실과·과학)에만 입력", "[행특] 체험학습 | 확인 | 체험활동은 창의적 체험활동에 입력하고 종합의견에는 쓰지 않음", "[행특] 현장체험 | 확인 | 체험활동은 창의적 체험활동에 입력하고 종합의견에는 쓰지 않음", "[행특] 예의바른 | 참고 | 상투적인 표현만 쓰지 않도록 구체적인 모습과 함께", "[행특] 예의 바른 | 참고 | 상투적인 표현만 쓰지 않도록 구체적인 모습과 함께", "[행특] 모범이 되는 | 참고 | 상투적인 표현만 쓰지 않도록 구체적인 모습과 함께", "[행특] 묵묵히 맡은 일 | 참고 | 상투적인 표현만 쓰지 않도록 구체적인 모습과 함께", "특허 | 확인 | 특허·논문 등 교외 실적은 입력하지 않음", "논문 | 확인 | 특허·논문 등 교외 실적은 입력하지 않음", "유튜브 | 확인 | 상호명·상표명은 지양", "카카오톡 | 확인 | 상호명·상표명은 지양"].join('\n'),
   negWords: ['산만','게으르','게을러','버릇없','이기적','폭력','거짓말','따돌','무관심','불성실','부족함','문제 행동','문제행동','고집이 세','말썽'].join('\n'),
   scopeIn: ['교과학습발달상황','창의적 체험활동','행동특성 및 종합의견','출결상황'].join('\n'),
   scopeOut: ['인적·학적사항','인적사항','학적사항','수상경력','자격증 및 인증 취득상황','신체발달상황','독서활동상황'].join('\n'),
@@ -1662,7 +1719,7 @@ function buildRegions(text, ins, outs, cols, hw){
   };
   const prose = t => { const hg = t.replace(/[^가-힣]/g, '').length; return hg >= 15 || (hg >= 4 && /[.]\s*$|[함임음됨](\.|$)/.test(t.trim())); };
   const NAME_INLINE = /성\s*명\s*[:：]?\s*(\d{1,3}번(?:\s+[가-힣]{2,4}(?![가-힣]))?|\d+번째 학생\(번호 못 찾음\)|[가-힣]{2,4}(?![가-힣]))/;
-  const ends = t => /([.!?)」"']|[함임음됨요다])\s*$/.test(t);
+  const ends = t => /([.!?)」"']|[함임음됨요다])\s*$/.test(t) || /^출결 숫자:/.test(t);   // 출결 숫자 줄은 다음 줄과 잇지 않음
 
   let state = null, section = '', student = '', sawHeading = false, expectName = false;
   const names = [], regions = [], pset = new Set();
@@ -1714,8 +1771,10 @@ function buildRegions(text, ins, outs, cols, hw){
 function pageOf(text, idx){ const re = /【(\d+)쪽】/g; let m, p = null; while ((m = re.exec(text)) && m.index <= idx) p = +m[1]; return p; }
 
 // 점검 실행의 핵심: 검사 범위가 있으면 검사용 본문으로 검사하고 원래 위치로 되돌림
-function analyze(text, hw = hwpx){
+let gradeHint = 0;   // 여러 반 [자세히]로 연 반의 학년 (본문에 'n학년 n반'이 없을 수 있음)
+function analyze(text, hw = hwpx, opt = {}){
   const cfg = engineConfig(), raw = currentSettingsRaw();
+  cfg.grade = opt.grade || gradeHint || +((text.slice(0, 600).match(/([1-6])\s*학년\s*\d{1,2}\s*반/) || [])[1] || 0);
   const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
   lastScope = null;
   if (!$('scopeOn').checked) return Engine.check(text, cfg);
@@ -1723,16 +1782,92 @@ function analyze(text, hw = hwpx){
   lastScope = sc;
   cfg.exceptions = cfg.exceptions.concat(sc.names || []);      // 학생 이름은 지적하지 않음
   if (sc.none) return Engine.check(text, cfg);
-  const vf = Engine.check(sc.vtext, cfg);
+  const vf = Engine.check(sc.vtext, cfg).concat(regionChecks(sc, cfg));
   const out = [];
   for (const f of vf){
     const pc = sc.pieces.find(p => f.start >= p.v && f.start < p.v + p.len);
     if (!pc || f.end > pc.v + pc.len) continue;                 // 문단 경계를 넘는 지적은 제외
+    if (f.secs && !f.secs.includes(secKey(pc.region.section))) continue;   // [행특] 같은 영역 지정 규칙
     out.push(Object.assign({}, f, {vstart:f.start, vend:f.end, start:pc.o + (f.start - pc.v), end:pc.o + (f.end - pc.v),
       student:pc.region.student, section:pc.region.section}));
   }
   out.sort((a,b) => a.vstart - b.vstart);
   out.forEach((f, i) => { f.id = i; f.page = pageOf(text, f.start); });
+  return out;
+}
+// 학생·반 단위 점검 (성적처리 계획): 같은 반 행특 복붙, 교과 중복·누락·문장 수, 자율동아리 개수, 개근
+const SUBJ_MAX_SENT = 2;   // 교과별 문장 수 알림 기준: 학기당 1문장 × 2학기
+function regionChecks(sc, cfg){
+  const V = sc.vtext, out = [], cats = cfg.cats || {};
+  const add = (cat, level, s, e, msg, sug) => { if (cats[cat] !== false && e > s) out.push({cat, level, start:s, end:e, wrong:V.slice(s, e), sug:sug || '(확인)', msg}); };
+  const byStu = k => { const m = new Map(); sc.regions.forEach((r, i) => { if (secKey(r.section) !== k) return; const key = r.student || '#' + i; (m.get(key) || m.set(key, []).get(key)).push(r); }); return m; };
+  const who = key => key.startsWith('#') ? '이름 모르는 학생' : key;
+  // 1) 행특: 같은 반 다른 학생과 똑같은 문장
+  const sents = new Map();
+  for (const [key, rs] of byStu('beh')) for (const r of rs){
+    const t = V.slice(r.vStart, r.vEnd), re = /[^.!?\n]+[.!?]?/g; let m;
+    while ((m = re.exec(t))){
+      const lead = m[0].length - m[0].trimStart().length, s = r.vStart + m.index + lead, e = r.vStart + m.index + m[0].trimEnd().length;
+      const n = V.slice(s, e).replace(/\s+/g, '');
+      if (n.replace(/[^가-힣]/g, '').length < 12) continue;
+      (sents.get(n) || sents.set(n, []).get(n)).push({s, e, key});
+    }
+  }
+  for (const a of sents.values()){
+    const ks = [...new Set(a.map(x => x.key))]; if (ks.length < 2) continue;
+    for (const x of a){
+      const o = ks.filter(k => k !== x.key).map(who);
+      add('표현', 'warn', x.s, x.e, `같은 반 ${o.slice(0, 3).join(', ')}${o.length > 3 ? ` 외 ${o.length - 3}명` : ''}의 행동특성과 똑같은 문장입니다. 같은 반 안에서 복사·붙여넣기는 생기부 점검 대상입니다.`, '(학생에 맞게 다시 쓰기)');
+    }
+  }
+  // 2) 교과: 같은 교과 두 번(1학기 중복 저장), 문장 수, 누락
+  const subj = [];
+  for (const [key, rs] of byStu('subj')){
+    const labs = [];
+    for (const r of rs){
+      const t = V.slice(r.vStart, r.vEnd), re = /(^|\n|[.!?][ \t]+)[ \t]*([가-힣][가-힣 ]{0,7}?)[ \t]*:/g; let m;   // 줄 맨 앞이나 앞 문장이 끝난 뒤의 '국어:'
+      while ((m = re.exec(t))){ const s = r.vStart + m.index + m[0].indexOf(m[2], m[1].length); labs.push({name:m[2].replace(/\s+/g, ''), s, e:s + m[2].length, r}); }
+    }
+    labs.forEach((l, i) => { const nx = labs[i + 1]; l.bodyEnd = nx && nx.r === l.r ? nx.s : l.r.vEnd; l.body = V.slice(l.e + 1, l.bodyEnd).trim(); });
+    const seen = new Set(), DUP = '교과학습발달상황 일괄저장 때 ‘1학기 학기말종합의견’까지 체크하면 1학기 내용이 두 번 들어갑니다.';
+    for (const l of labs){
+      if (seen.has(l.name)) add('기재요령', 'error', l.s, l.e, `‘${l.name}’이(가) 두 번 나옵니다. ${DUP}`, '(중복 삭제)');
+      seen.add(l.name);
+      // 한 교과 안에서 같은 문장이 두 번
+      const bodyStart = V.indexOf(l.body, l.e), ss = new Set(), re = /[^.!?]+[.!?]/g; let m;
+      while (bodyStart >= 0 && (m = re.exec(l.body))){
+        const n2 = m[0].replace(/\s+/g, ''); if (n2.replace(/[^가-힣]/g, '').length < 10) continue;
+        if (ss.has(n2)){ const s = bodyStart + m.index + (m[0].length - m[0].trimStart().length); add('기재요령', 'error', s, bodyStart + m.index + m[0].length, `‘${l.name}’ 안에 같은 문장이 두 번 들어 있습니다. ${DUP}`, '(중복 삭제)'); }
+        ss.add(n2);
+      }
+      const n = (l.body.match(/[가-힣)\]]\.(?=\s|$)/g) || []).length;
+      if (n > SUBJ_MAX_SENT) add('기재요령', 'warn', l.s, l.e, `학기당 1문장 권장 — ‘${l.name}’은(는) ${n}문장입니다.`, '(학기당 1문장)');
+    }
+    if (labs.length) subj.push({key, labs, names:new Set(labs.map(l => l.name))});
+  }
+  if (subj.length >= 3){
+    const cnt = new Map(); subj.forEach(x => x.names.forEach(n => cnt.set(n, (cnt.get(n) || 0) + 1)));
+    const common = [...cnt].filter(([, c]) => c >= subj.length * 0.6).map(([n]) => n);
+    for (const x of subj){
+      const miss = common.filter(n => !x.names.has(n));
+      if (miss.length) add('기재요령', 'warn', x.labs[0].s, x.labs[0].e, `${miss.map(n => `‘${n}’`).join(', ')} 교과 내용이 없습니다. (같은 반 다른 학생들은 있음) 특정 교과가 빠지지 않았는지 확인하세요.`, '(교과 누락 확인)');
+    }
+  }
+  // 3) 자율동아리는 학년당 1개
+  for (const rs of byStu('act').values()){
+    let k = 0;
+    for (const r of rs){ const t = V.slice(r.vStart, r.vEnd), re = /자율동아리/g; let m; while ((m = re.exec(t))) if (++k >= 2) add('기재요령', 'warn', r.vStart + m.index, r.vStart + m.index + m[0].length, '자율동아리는 학년당 1개만 입력합니다.', '(1개만)'); }
+  }
+  // 4) 개근: 결석·지각·조퇴·결과가 모두 0이면 특기사항에 ‘개근’
+  for (const rs of byStu('att').values()){
+    const r = rs[0], t = rs.map(x => V.slice(x.vStart, x.vEnd)).join('\n');
+    const lm = V.slice(r.vStart, r.vEnd).match(/출결 숫자:[^\n]*/); if (!lm) continue;
+    const num = w => { const m = lm[0].match(new RegExp(w + '\\s*(\\d+)')); return m ? +m[1] : null; };
+    const ns = ['결석', '지각', '조퇴', '결과'].map(num); if (ns.some(v => v === null)) continue;
+    const note = t.replace(lm[0], ''), gi = note.indexOf('개근'), ls = r.vStart + V.slice(r.vStart, r.vEnd).indexOf(lm[0]);
+    if (ns.every(v => v === 0) && gi < 0) add('기재요령', 'warn', ls, ls + lm[0].length, '결석·지각·조퇴·결과가 모두 0입니다. 출결 특기사항에 ‘개근’을 입력했는지 확인하세요. (개근 일괄입력)', '(개근)');
+    if (ns.some(v => v > 0) && gi >= 0){ const p = V.indexOf('개근', r.vStart); if (p >= 0) add('기재요령', 'error', p, p + 2, '결석·지각·조퇴·결과가 있는데 ‘개근’이 입력되어 있습니다. (개근: 1년 동안 결석·지각·조퇴·결과가 한 번도 없는 경우)', '(개근 삭제)'); }
+  }
   return out;
 }
 $('scopeOn').onchange = () => textEl.value.trim() && run();
@@ -1743,6 +1878,11 @@ $('saveSettings').onclick = () => {
 };
 $('resetSettings').onclick = () => { try { localStorage.removeItem(LS_KEY); } catch(e){} loadSettings(); $('settingsMsg').textContent = '기본값으로 되돌렸습니다.'; };
 document.querySelectorAll('[data-cat]').forEach(cb => cb.onchange = () => textEl.value.trim() && run());
+$('resetGuide').onclick = () => {
+  if (!confirm('기재요령 규칙 칸을 점검기의 최신 기본 규칙으로 바꿀까요?\n(지금 칸에 직접 적은 규칙은 지워집니다. 다른 칸은 그대로)')) return;
+  $('cautionWords').value = DEFAULTS.cautionWords; $('saveSettings').click();
+  if (viewMode === 'batch') refreshBatch();
+};
 // 설정 파일로 내보내기 / 불러오기 (규칙·사전·예외 단어만. 본문·학생 정보는 들어가지 않음)
 const SET_FIELDS = ['cautionWords', 'userDict', 'exceptions', 'negWords', 'scopeIn', 'scopeOut', 'scopeCols'];
 $('exportSettings').onclick = () => {
@@ -1785,6 +1925,7 @@ function setHwpxMode(on){
 
 async function handleFiles(fileList){
   const files = [...fileList]; if (!files.length) return;
+  gradeHint = 0;
   $('fromBatch').classList.remove('on');
   batchSel = null;
   setMode('single');
@@ -2536,7 +2677,7 @@ function splitBatchItem(it, r){
 }
 function analyzeBatchItem(it){
   const keep = lastScope;                     // 한 반 점검 화면의 상태를 건드리지 않게 보관
-  it.findings = analyze(it.text, null);
+  it.findings = analyze(it.text, null, {grade:it.key[0] >= 1 && it.key[0] <= 6 ? it.key[0] : 0});
   const sc = lastScope; lastScope = keep;
   it.noScope = !!(sc && sc.none);
   it.vtext = sc && sc.vtext;            // 실제로 검사한 글 (보고서의 문맥 표시에 사용)
@@ -2636,6 +2777,7 @@ function openBatchItem(b, opt = {}){
   hwpx = null; setHwpxMode(false); $('fromBatch').classList.remove('on');
   setOrigPdfs(b.file ? [{name:b.name, file:b.file, base:0}] : []);
   textEl.value = b.text; stuFilter = ''; levelOff.clear(); catOff.clear();
+  gradeHint = b.key[0] >= 1 && b.key[0] <= 6 ? b.key[0] : 0;
   batchSel = b.id;
   $('inlineName').textContent = b.cls; $('inlineFile').textContent = b.name;
   if (viewMode !== 'batch') setMode('batch'); else $('singleBox').style.display = '';
@@ -2802,8 +2944,9 @@ $('bZip').onclick = async () => {
   const done = sortedBatch().filter(b => b.status === 'done'); if (!done.length) return;
   const enc = new TextEncoder(), used = new Set(), files = [];
   for (const b of done){
-    let n = reportFileName(b), k = 2;
-    while (used.has(n)) n = reportFileName(b).replace(/\.html$/, ` (${k++}).html`);
+    const dir = (b.key[0] >= 1 && b.key[0] <= 6 ? `${b.key[0]}학년` : '기타') + '/';   // 학년별 폴더 (학년마다 나눠 주기 쉽게)
+    let n = dir + reportFileName(b), k = 2;
+    while (used.has(n)) n = dir + reportFileName(b).replace(/\.html$/, ` (${k++}).html`);
     used.add(n); files.push({name:n, data:enc.encode(reportHTML(b, $('bInfo').checked))});
   }
   files.unshift({name:'00_반별_요약표.csv', data:enc.encode(summaryCsv())});
