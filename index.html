@@ -432,7 +432,7 @@
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.28</span>
+  <span class="ver">초안 v0.29</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -1089,6 +1089,22 @@ function findTableLayout(parts, rules){
   const inBand = p => lineY !== null ? (p.y > lineY && p.y < subj.y + 40) : Math.abs(p.y - subj.y) <= 30;
   const band = parts.filter(p => inBand(p) && p.x + p.w > subj.x - 2 &&
     !/^(창의적체험활동|출결상황)$/.test(nsp(p.s)) && !/일람표|^\d{4}[.\-/]\d/.test(nsp(p.s)));
+  // 머리 칸을 가로지르는 세로줄이 넉넉하면 그 줄 사이 칸마다 머리 글자를 모음
+  // (머리 글자가 한 글자씩 조각나거나 폭이 부풀려진 PDF에서도 칸이 섞이지 않게)
+  const hv = rules && lineY !== null ? [...new Set(rules.vx.filter(v => v.y1 <= lineY + 3 && v.y2 >= lineY + 8).map(v => Math.round(v.x * 2) / 2))].sort((a,b) => a - b) : [];
+  if (hv.length >= 6){
+    const mid = p => p.x + Math.min(p.w, p.s.length * p.h * 1.1) / 2;
+    const cells = [];
+    for (let i = 0; i + 1 < hv.length; i++){
+      if (hv[i+1] - hv[i] < 4) continue;
+      const ps = band.filter(p => mid(p) > hv[i] && mid(p) < hv[i+1]);
+      if (!ps.length) continue;
+      const label = partsToLines(ps).join('');
+      const k = TBL_KINDS.find(k => k.re.test(nsp(label)));
+      cells.push({cx:(hv[i] + hv[i+1]) / 2, label, kind:k ? k.kind : 'skip', sec:k && k.sec});
+    }
+    if (cells.some(c => c.kind === 'subj') && cells.some(c => c.kind === 'beh')) return {cols:cells, headerBottom:lineY, byLines:true};
+  }
   // 위아래로 쌓인 머리 글자(예: '수업'/'일수')는 한 칸으로 묶음
   const cl = [];
   for (const p of band.slice().sort((a,b) => a.x - b.x)){
@@ -1111,28 +1127,48 @@ async function pageRules(page, OPS, D = [1,0,0,1,0,0]){
   let ctm = D; const stack = [];
   const mul = matMul;
   const ap = (x, y) => [ctm[0]*x + ctm[2]*y + ctm[4], ctm[1]*x + ctm[3]*y + ctm[5]];
-  const V = [], H = []; let pend = [];
-  const seg = (a, b) => pend.push([a, b]);
+  const V = [], H = []; let pend = [], sub = 0;
+  const seg = (a, b) => pend.push([a, b, sub]);
+  const FILL_ONLY = new Set([OPS.fill, OPS.eoFill]);
   const PAINT = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke, OPS.closeFillStroke, OPS.closeEOFillStroke]);
   for (let i = 0; i < ol.fnArray.length; i++){
     const fn = ol.fnArray[i], args = ol.argsArray[i];
     if (fn === OPS.save) stack.push(ctm);
     else if (fn === OPS.restore) ctm = stack.pop() || D;
     else if (fn === OPS.transform) ctm = mul(ctm, args);
+    // 표를 '양식 묶음'(Form XObject) 안에 그린 PDF: 묶음의 자체 변환(돌림·크기)을 반영해야 선이 제자리에 옴
+    else if (fn === OPS.paintFormXObjectBegin){ stack.push(ctm); const m = args && args[0]; if (m && m.length === 6) ctm = mul(ctm, Array.from(m)); }
+    else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || D;
     else if (fn === OPS.constructPath){
       const [ops, co] = args; let j = 0, cur = null, start = null;
       for (const op of ops){
-        if (op === OPS.moveTo){ cur = start = ap(co[j], co[j+1]); j += 2; }
+        if (op === OPS.moveTo){ cur = start = ap(co[j], co[j+1]); j += 2; sub++; }
         else if (op === OPS.lineTo){ const p = ap(co[j], co[j+1]); j += 2; if (cur) seg(cur, p); cur = p; }
         else if (op === OPS.rectangle){
           const x = co[j], y = co[j+1], w = co[j+2], h = co[j+3]; j += 4;
           const a = ap(x, y), b = ap(x + w, y), c = ap(x + w, y + h), d = ap(x, y + h);
-          seg(a, b); seg(b, c); seg(c, d); seg(d, a); cur = start = a;
+          sub++; seg(a, b); seg(b, c); seg(c, d); seg(d, a); cur = start = a;
         }
         else if (op === OPS.curveTo){ cur = ap(co[j+4], co[j+5]); j += 6; }
         else if (op === OPS.curveTo2 || op === OPS.curveTo3){ cur = ap(co[j+2], co[j+3]); j += 4; }
         else if (op === OPS.closePath){ if (cur && start) seg(cur, start); cur = start; }
       }
+    }
+    else if (FILL_ONLY.has(fn)){
+      // 채우기만 한 도형: 얇은 막대(선을 채운 사각형으로 그린 것)만 선으로 봄.
+      // 칸 바탕을 흰색 등으로 채운 큰 상자의 가장자리는 선이 아님(학교 나이스 PDF가 줄마다 바탕 상자를 그림)
+      const box = new Map();
+      for (const [a, b, k] of pend){
+        const r = box.get(k) || {x1:Infinity, y1:Infinity, x2:-Infinity, y2:-Infinity};
+        r.x1 = Math.min(r.x1, a[0], b[0]); r.x2 = Math.max(r.x2, a[0], b[0]); r.y1 = Math.min(r.y1, a[1], b[1]); r.y2 = Math.max(r.y2, a[1], b[1]);
+        box.set(k, r);
+      }
+      for (const r of box.values()){
+        const w = r.x2 - r.x1, h = r.y2 - r.y1;
+        if (w <= 2 && h >= 4) V.push({x:(r.x1 + r.x2) / 2, y1:r.y1, y2:r.y2});
+        else if (h <= 2 && w >= 0.3) H.push({y:(r.y1 + r.y2) / 2, x1:r.x1, x2:r.x2});
+      }
+      pend = [];
     }
     else if (PAINT.has(fn)){
       for (const [a, b] of pend){
@@ -1204,7 +1240,13 @@ function tableToLines(pagesInfo, pageBase){
     if (pi.layout) lay = {layout:pi.layout, rules:pi.rules};
     if (!lay){ pending.push(`【${pageNo}쪽】`, ...partsToLines(pi.parts)); return; }   // 표가 나오기 전 쪽
     const L = pi.layout || {cols:lay.layout.cols, headerBottom:Infinity};
-    const R = pi.layout ? pi.rules : (pi.rules || lay.rules);
+    let R = pi.layout ? pi.rules : (pi.rules || lay.rules);
+    // 찾은 세로줄이 글자 조각 한가운데를 많이 가로지르면 선 위치를 잘못 읽은 것 → 선은 버리고 머리 칸 기준으로
+    if (R && R.vx && R.vx.length){
+      const body = pi.parts.filter(p => p.y < L.headerBottom && p.s.trim().length >= 4 && p.w > 0);
+      const cross = body.filter(p => R.vx.some(v => v.x > p.x + 3 && v.x < p.x + p.w - 3 && p.y >= v.y1 - 2 && p.y <= v.y2 + 2)).length;
+      if (body.length >= 10 && cross > body.length * 0.2){ console.warn('표 선이 글자를 가로질러 선을 쓰지 않음', pageNo, cross, body.length); R = null; }
+    }
     const cols = L.cols, subj = cols.find(c => c.kind === 'subj');
     // 칸 경계
     let xs = (R && R.vx || []).map(v => v.x).sort((a,b) => a - b);
@@ -1242,9 +1284,10 @@ function tableToLines(pagesInfo, pageBase){
     for (const p of content){ const k = bandOf(p.y); (bands[k] = bands[k] || []).push(p); }
     bands.forEach((ps, k) => {
       if (!ps) return;
-      const idTxt = ps.filter(p => p.x + 0.8 < idRight).sort((a,b) => (b.y - a.y) || (a.x - b.x)).map(p => p.s.trim()).join(' ');
+      // 번호·성명 칸: 한 글자씩 조각난 이름도 붙여 읽도록 줄 단위로 재구성
+      const idTxt = partsToLines(ps.filter(p => p.x + 0.8 < idRight)).join(' ');
       const num = (idTxt.match(/(?<!\d)(\d{1,3})(?!\d)/) || [])[1] || '';
-      const name = (idTxt.match(/[가-힣]{2,4}/g) || []).find(w => !ID_SKIP.test(w)) || '';
+      const name = (idTxt.match(/[가-힣][가-힣OoＯｏ○◯*＊]{1,3}/g) || []).find(w => !ID_SKIP.test(w)) || '';   // 가린 이름(김OO·김○○)도
       const hasId = !!(num || name);
       const firstBand = k === bands.findIndex(Boolean);
       const prev = cur;
