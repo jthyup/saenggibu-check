@@ -434,7 +434,7 @@
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.31</span>
+  <span class="ver">초안 v0.32</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -926,7 +926,7 @@ const Engine = (() => {
       }
     }
     const blocks = splitBlocks(text);
-    if (enabled['표현'] !== false) found = found.concat(repetition(text, blocks));
+    // 같은 단락에서 같은 말 반복(3번 이상) 점검은 사용자 요청으로 뺌 (v0.32)
     if (enabled['문장부호'] !== false){
       for (const b of blocks){
         const seg = text.slice(b.start, b.end).replace(/\s+$/,'');
