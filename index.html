@@ -434,7 +434,7 @@
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.30</span>
+  <span class="ver">초안 v0.31</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -452,13 +452,13 @@
     <div id="drop">
       <div class="hd-ico">📥</div>
       <div class="hd-t">생활기록부 파일을 여기에 끌어다 놓으세요</div>
-      <div class="hd-s">파일 하나면 <b>그 반을 자세히</b>, 여러 파일이나 폴더면 <b>여러 반을 한꺼번에</b> 점검합니다</div>
+      <div class="hd-s">파일 하나면 <b>그 반을 자세히</b>, 여러 파일이나 폴더면 <b>여러 반을 한꺼번에</b> 점검합니다<br>나이스 종합일람표를 <b>엑셀(.xlsx)</b>로 내려받아 넣으면 가장 정확하게 읽습니다</div>
       <div class="hd-b"><button class="primary" id="hPickFile">파일 선택</button><button id="hPickDir">폴더 선택</button><button id="hPaste">글 붙여넣기</button></div>
-      <input id="file" type="file" accept=".pdf,.hwpx,.txt,application/pdf,text/plain" multiple hidden>
+      <input id="file" type="file" accept=".pdf,.xlsx,.hwpx,.txt,application/pdf,text/plain" multiple hidden>
     </div>
     <div class="howto">
-      <div class="ht"><div class="ht-i">📄</div><div><b>파일 하나 (한 반)</b><p>PDF·HWPX 하나를 넣으면 학생별·영역별로 틀린 곳을 표시합니다. 원본 PDF와 나란히 볼 수 있고, HWPX는 고쳐서 새 파일로 저장합니다.</p></div></div>
-      <div class="ht"><div class="ht-i">📂</div><div><b>여러 파일·폴더 (여러 반)</b><p>반별 PDF를 모은 폴더째 넣으면 반별 현황표를 만들고, 담임 선생님께 돌려줄 반별 보고서를 한 번에 저장합니다.</p></div></div>
+      <div class="ht"><div class="ht-i">📄</div><div><b>파일 하나 (한 반)</b><p>PDF·엑셀·HWPX 하나를 넣으면 학생별·영역별로 틀린 곳을 표시합니다. 원본 PDF와 나란히 볼 수 있고, HWPX는 고쳐서 새 파일로 저장합니다.</p></div></div>
+      <div class="ht"><div class="ht-i">📂</div><div><b>여러 파일·폴더 (여러 반)</b><p>반별 PDF·엑셀을 모은 폴더째 넣으면 반별 현황표를 만들고, 담임 선생님께 돌려줄 반별 보고서를 한 번에 저장합니다.</p></div></div>
     </div>
     <ul class="feats">
       <li><span>✏️</span>맞춤법·띄어쓰기</li>
@@ -474,9 +474,9 @@
       <span class="big"><svg class="ico" style="width:26px;height:26px;color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
       <span class="txt"><b>반 더 넣기: 폴더나 PDF를 화면 어디에나 끌어다 놓으세요</b>
         <small>나이스에서 반마다 PDF 하나씩 뽑아 한 폴더에 모아 주세요. 파일 이름에 <b style="display:inline">3-2</b>처럼 학년-반을 넣으면 반 이름으로 정리됩니다. 하위 폴더 안의 PDF도 읽습니다. PDF 말고 다른 파일은 건너뜁니다.</small></span>
-      <span><button class="primary" id="bPickDir">폴더 선택</button> <button id="bPickFiles">PDF 파일 선택</button></span>
+      <span><button class="primary" id="bPickDir">폴더 선택</button> <button id="bPickFiles">PDF·엑셀 파일 선택</button></span>
       <input id="bDir" type="file" webkitdirectory multiple hidden>
-      <input id="bFiles" type="file" accept=".pdf,application/pdf" multiple hidden>
+      <input id="bFiles" type="file" accept=".pdf,.xlsx,application/pdf" multiple hidden>
     </div>
     <div id="bProg"><span class="bar"><i id="bBar"></i></span><span id="bProgTxt"></span><button class="small" id="bStop">멈추기</button><button class="small" id="bResume" style="display:none">남은 파일 계속 읽기</button></div>
     <div id="bStatus"></div>
@@ -544,6 +544,7 @@
         <button class="small" id="bulkFix" title="‘오류’ 수준 항목 중 고칠 말이 정해진 것을 한 번에 고칩니다">오류 일괄 고치기</button>
         <button class="small" id="copyRes">결과 복사</button>
         <button class="small" id="saveCsv">CSV 저장</button>
+        <button class="small" id="saveReport" title="이 반의 점검 결과를 브라우저에서 열리는 보고서(HTML) 파일로 저장합니다">보고서 저장(HTML)</button>
       </div>
       <div id="results"><div class="empty">PDF를 불러오거나 텍스트를 입력한 뒤<br>[맞춤법 점검 실행]을 누르세요.</div></div>
     </section>
@@ -720,6 +721,8 @@ const Engine = (() => {
   //   표현 | 금지 | 설명                 (수준: 금지·오류·불가 → 오류 / 확인·주의 → 확인 권장 / 참고)
   //   표현 => 바꿀 말 | 수준 | 설명
   //   *는 '아무 글자나'(예: *학원 → 태권도학원, 영어학원)
+  // 기재요령 낱말이 다른 뜻의 낱말 일부일 때는 건너뜀 (수상한 선글라스 ≠ 수상 실적)
+  const GUIDE_NOT = {'수상':'(?!한|하게|하다|하여|해|쩍|스러|히)'};
   function parseGuide(line){
     let secs = null;   // [교과] [창체] [행특] [출결] (쉼표로 여러 개) → 그 영역에서만
     line = String(line).replace(/^\s*\[([^\]]+)\]\s*/, (all, g) => {
@@ -733,7 +736,7 @@ const Engine = (() => {
     let lv = cells[1] || '', note = cells.slice(2).join(' | ');
     if (lv && !/^(금지|오류|불가|확인|주의|참고)/.test(lv)){ note = cells.slice(1).join(' | '); lv = ''; }
     const level = /^(금지|오류|불가)/.test(lv) ? 'error' : /^참고/.test(lv) ? 'info' : 'warn';
-    const re = w.split('*').map(esc).join('[가-힣A-Za-z0-9]*');
+    const re = w.split('*').map(esc).join('[가-힣A-Za-z0-9]*') + (GUIDE_NOT[w] || '');
     return {w, re, to:to.trim(), level, note:note.trim(), secs};
   }
 
@@ -808,6 +811,16 @@ const Engine = (() => {
     add({cat:'띄어쓰기', level:'warn', re:/([가-힣])만큼/g,
       test:m => m[1]==='는' || m[1]==='던' || jong(m[1])===J_L || (jong(m[1])===J_N && '한된간온본인운진큰작'.includes(m[1])),
       sug:m => m[1]+' 만큼', msg:'용언(-ㄴ/-ㄹ/-는) 뒤의 ‘만큼’은 띄어 씁니다. 명사 뒤라면 붙여 씁니다.'});
+    // 명사+하다를 띄어 씀: '발표 하였다', '참여 함' → 붙여 씀 (생기부에 자주 나오는 명사만)
+    add({cat:'띄어쓰기', level:'warn', re:/(?<![가-힣])(발표|참여|노력|협력|협동|활동|탐구|탐색|이해|표현|실천|설명|관찰|정리|토의|토론|연주|감상|계획|해결|조사|경청|배려|존중|완성|제작|작성|체험|연습|수행|발전|성장|기여|봉사|공부|학습|사용|활용|비교|분류|측정|실험|구성|선택|소개|제시|발휘|인식|파악|분석|참가|응원|공감|소통|양보|칭찬) (함|하며|하고|하여|해서|하는|할|하였[가-힣]*|했[가-힣]*|합니[가-힣]*)(?=[\s.,!?]|$)/g,
+      sug:m => m[1] + m[2], msg:'‘명사+하다’는 한 낱말이므로 붙여 씁니다. (예: 발표하였다, 참여함)'});
+
+    // 4) 맞춤법: -슴 → -음 (있슴·없슴·했슴·익혔슴)
+    add({cat:'맞춤법', level:'error', re:/([가-힣])슴(?=[\s.,!?)]|$)/g, test:m => jong(m[1]) === 20 || jong(m[1]) === 18,
+      sug:m => m[1] + '음', msg:'명사형 어미는 ‘-음’으로 씁니다. (있음, 없음, 했음)'});
+    // 받침 있는 말 뒤 ‘를’ → ‘을’ (자신감를 → 자신감을)
+    add({cat:'맞춤법', level:'error', re:/([가-힣])를(?=[\s.,]|$)/g, test:m => jong(m[1]) > 0,
+      sug:m => m[1] + '을', msg:'받침이 있는 말 뒤에는 ‘을’을 씁니다. (받침이 없으면 ‘를’)'});
 
     // 3) 문장부호·공백
     add({cat:'문장부호', level:'error', re:/[ \t]+([.,!?)\]])/g, sug:m => m[1], msg:'문장부호 앞에는 띄어 쓰지 않습니다.'});
@@ -1459,6 +1472,107 @@ async function pdfToText(file, onProgress, opt = {}){
   return {text:dropFoot(pages.map((lines, i) => `【${base + i + 1}쪽】\n` + joinLines(lines, opt.mode || 'keep')).join('\n\n')), pages:info.length, scan, table:false};
 }
 
+// ---- 나이스 종합일람표 엑셀(.xlsx) 읽기 (v0.31) ----
+// 칸 = 번호 | 성명 | 교과 | 창체(자율·자치/동아리/진로) | 봉사 | 행특 | 수업일수·결석·지각·조퇴·결과 | 특기사항 | 비고.
+// 머리 칸은 쪽마다 반복되고, 쪽을 넘어 잘린 학생은 번호 없는 줄에 나머지 글이 이어짐 → 앞 학생 칸에 그대로 붙임.
+// 결과는 PDF 표 읽기(tableToLines)와 같은 꼴: 성명: n번 이름 / 【영역】 / 내용 줄.
+const XL_HEAD = n => n === '번호' ? 'num' : /성명$/.test(n) ? 'name' : n === '교과학습발달상황' ? 'subj'
+  : (n === '창의적체험활동' || /^자율/.test(n)) ? 'act' : /^봉사활동/.test(n) ? 'vol' : /^행동특성/.test(n) ? 'beh'
+  : n === '수업일수' ? 'days' : n === '결석일수' ? 'abs' : n === '지각' ? 'late' : n === '조퇴' ? 'early' : n === '결과' ? 'res'
+  : n === '특기사항' ? 'attNote' : n === '비고' ? 'note' : n === '출결상황' ? 'attGroup' : null;
+const XL_TEXT = ['subj', 'act', 'vol', 'beh', 'attNote'];
+async function xlsxToText(file){
+  let entries;
+  try { entries = Hwpx.readZip(await file.arrayBuffer()); }
+  catch(e){ throw new Error('엑셀(.xlsx) 파일을 열 수 없습니다. 엑셀에서 다시 저장해 보세요.'); }
+  const td = new TextDecoder(), dp = new DOMParser();
+  const xml = async en => dp.parseFromString(td.decode(await Hwpx.entryData(en)), 'application/xml');
+  const kids = (el, name) => [...el.children].filter(c => c.localName === name);
+  const textOf = el => [...el.getElementsByTagNameNS('*', 't')].filter(t => !t.closest('rPh')).map(t => t.textContent).join('');
+  // 공유 문자열
+  const ssEn = entries.find(e => /^xl\/sharedStrings\.xml$/i.test(e.name));
+  const ss = ssEn ? kids((await xml(ssEn)).documentElement, 'si').map(textOf) : [];
+  // 시트 순서대로 (sheet1, sheet2 …)
+  const sheets = entries.filter(e => /^xl\/worksheets\/sheet\d+\.xml$/i.test(e.name))
+    .sort((a, b) => +a.name.match(/(\d+)\.xml$/i)[1] - +b.name.match(/(\d+)\.xml$/i)[1]);
+  if (!sheets.length) throw new Error('엑셀 파일 안에서 표를 찾지 못했습니다.');
+  const colNo = ref => { let n = 0; for (const ch of ref.replace(/\d+$/, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n; };
+  const fmtNum = v => { const x = parseFloat(v); return isFinite(x) ? String(Math.round(x * 1e6) / 1e6) : v; };
+  const CLS = /([1-6])\s*학년\s*(\d{1,2})\s*반/;
+  const students = []; let head = null, cur = null, curCls = null, firstCls = null, newCls = null, top = [];
+  for (const sh of sheets){
+    const doc = await xml(sh), data = doc.getElementsByTagNameNS('*', 'sheetData')[0];
+    if (!data) continue;
+    head = null;
+    for (const row of kids(data, 'row')){
+      const cells = new Map();
+      for (const c of kids(row, 'c')){
+        const t = c.getAttribute('t'), v = kids(c, 'v')[0], r = c.getAttribute('r');
+        if (!r) continue;
+        let val = t === 's' ? (ss[+(v && v.textContent)] || '') : t === 'inlineStr' ? textOf(c) : v ? v.textContent : '';
+        if (!t || t === 'n') val = fmtNum(val);
+        val = val.replace(/\r\n?/g, '\n');
+        if (val.trim()) cells.set(colNo(r), val);
+      }
+      if (!cells.size) continue;
+      // 머리 칸 줄: '교과학습발달상황'이 나오면 칸 지도를 새로 만들고, 바로 뒤 머리 줄들도 칸 이름을 덧씀
+      const kinds = [...cells].map(([c, v]) => [c, XL_HEAD(nsp(v))]).filter(x => x[1]);
+      const numCell = head && head.num != null ? cells.get(head.num) : null;
+      const isNum = numCell != null && /^\d{1,3}$/.test(numCell.trim());
+      if (kinds.length && !isNum){
+        if (kinds.some(k => k[1] === 'subj')) head = {};
+        if (head) for (const [c, k] of kinds){ head['@' + c] = k; if (k !== 'attGroup') head[k] = c; }
+        continue;
+      }
+      if (!head){   // 표가 나오기 전: 제목·'n학년 n반'·날짜
+        for (const v of cells.values()){ const m = v.match(CLS); if (m){ const lb = `${m[1]}학년 ${+m[2]}반`; if (!firstCls){ firstCls = lb; curCls = lb; top.push(lb); } else if (lb !== curCls){ newCls = lb; curCls = lb; } } }
+        continue;
+      }
+      if (isNum){
+        const num = +numCell.trim();
+        // 반이 바뀜: 표 위의 'n학년 n반'이 달라졌거나, 반 표시가 없는데 번호가 다시 1번
+        if (!newCls && !firstCls && cur && num === 1 && cur.num > 1) newCls = '?';
+        cur = {num, name:(head.name != null ? (cells.get(head.name) || '') : '').replace(/\s+/g, ''), cols:{}, att:{}, cls:newCls};
+        newCls = null; students.push(cur);
+      } else {
+        // 번호 없는 줄: 내용 칸에 글이 있으면 앞 학생의 이어짐, 아니면 쪽 꼬리말·반 표시
+        const hasText = XL_TEXT.some(k => head[k] != null && cells.has(head[k]));
+        if (!hasText || !cur){
+          for (const [c, v] of cells){ const m = v.match(CLS); if (m && !head['@' + c]){ const lb = `${m[1]}학년 ${+m[2]}반`; if (!firstCls){ firstCls = curCls = lb; top.push(lb); } else if (lb !== curCls){ newCls = lb; curCls = lb; } } }
+          continue;
+        }
+      }
+      // 쪽에서 잘린 자리: 띄어쓰기는 그대로 남지만 줄바꿈은 하나가 빠짐('…함.↵' + '도덕:', '…함.' + '다양한') → 하나 되살림
+      for (const k of XL_TEXT){ if (head[k] == null) continue; const v = cells.get(head[k]); if (!v) continue;
+        const a = cur.cols[k] || '', nl = a && (/\n$/.test(a) || /^\n/.test(v) || (/[.!?]$/.test(a) && /^\S/.test(v))) ? '\n' : '';
+        cur.cols[k] = a + nl + v; }
+      for (const a of ATT_KEYS){ const c = head[a[0]]; if (c == null || cur.att[a[0]] != null) continue;
+        const v = cells.get(c); if (v != null && /^\d+$/.test(v.trim())) cur.att[a[0]] = +v.trim(); }
+    }
+  }
+  if (!students.length) throw new Error('엑셀에서 학생 줄을 찾지 못했습니다. 나이스 종합일람표를 엑셀로 내려받은 파일인지 확인하세요. (번호·성명·교과학습발달상황 머리 칸이 있어야 합니다)');
+  const out = [...top]; let clsN = 1;
+  const secOf = k => TBL_KINDS.find(t => t.kind === k).sec;
+  for (const st of students){
+    if (st.cls){ clsN++; out.push('', `【반: ${st.cls === '?' ? clsN + '번째 반' : st.cls}】`); }
+    out.push('', `성명: ${[st.num + '번', st.name].filter(Boolean).join(' ')}`);
+    for (const k of TBL_ORDER){
+      const body = (st.cols[k] || '').replace(/\s+$/, ''), attL = k === 'attNote' && Object.keys(st.att).length ? attLine(st.att) : '';
+      if (!body && !attL) continue;
+      out.push(`【${secOf(k)}】`);
+      if (attL) out.push(attL);
+      if (body) out.push(...body.split('\n'));
+    }
+  }
+  return {text:out.join('\n'), pages:0, scan:false, table:true, xlsx:true, students:students.length, classes:clsN, firstCls};
+}
+// 파일 종류에 따라 본문으로 바꾸기 (PDF·엑셀)
+async function docToText(file, onProgress, opt = {}){
+  if (/\.xlsx$/i.test(file.name)) return xlsxToText(file);
+  if (/\.xls$/i.test(file.name)) throw new Error('예전 엑셀 형식(.xls)은 읽을 수 없습니다. 엑셀에서 [다른 이름으로 저장 → Excel 통합 문서(*.xlsx)]로 저장한 뒤 넣어 주세요.');
+  return pdfToText(file, onProgress, opt);
+}
+
 // 여러 쪽에 반복되는 줄(머리말·꼬리말) 제거
 // - 쪽의 맨 위·맨 아래 EDGE줄 안에 있는 줄만 대상 (한 파일에 학생이 여럿이면 영역 제목·'성명'이 쪽마다 반복되므로)
 // - keep(줄)이 true인 줄(영역 제목, 성명 등)은 반복돼도 남김
@@ -1776,7 +1890,7 @@ const Hwpx = (() => {
     const blob = await writeZip(files.map(f => ({name:f.name, newData:f.data, time, date})));
     return new Blob([blob], {type:'application/zip'});
   }
-  return {open, build, replace, save, supported, loadStyles, renderHTML, units, makeZip};
+  return {open, build, replace, save, supported, loadStyles, renderHTML, units, makeZip, readZip, entryData};
 })();
 </script>
 
@@ -2115,7 +2229,7 @@ function setHwpxMode(on){
 
 async function handleFiles(fileList){
   const files = [...fileList]; if (!files.length) return;
-  gradeHint = 0;
+  gradeHint = 0; singleName = files[0].name;
   $('fromBatch').classList.remove('on');
   batchSel = null;
   setMode('single');
@@ -2140,21 +2254,21 @@ async function handleFiles(fileList){
     return;
   }
   const mode = $('joinMode').value, strip = $('stripHF').checked;
-  let chunks = [], pageNo = 0, warnScan = [], tableFiles = 0, pdfs = [];
+  let chunks = [], pageNo = 0, warnScan = [], tableFiles = 0, pdfs = [], xlStu = 0;
   try {
     for (const f of files){
       if (/\.txt$/i.test(f.name) || f.type === 'text/plain'){
         chunks.push(await f.text()); continue;
       }
       setStatus(`‘${f.name}’ 읽는 중…`);
-      const r = await pdfToText(f, (i,n) => setStatus(`‘${f.name}’ 읽는 중… ${i}/${n}쪽`), {mode, strip, pageBase:pageNo});
+      const r = await docToText(f, (i,n) => setStatus(`‘${f.name}’ 읽는 중… ${i}/${n}쪽`), {mode, strip, pageBase:pageNo});
       if (r.classes > 1 && files.length === 1){   // 한 파일에 여러 반 → 여러 반 화면에서 반마다 나눠 보여 줌
         setStatus(''); setMode('batch'); addBatchFiles([{file:f, path:f.name}]);
         setBStatus(`‘${f.name}’에 반이 ${r.classes}개 들어 있어 반마다 나눠 점검합니다.`);
         return;
       }
       r.text = r.text.replace(/^【반: .*】$/gm, '');
-      pdfs.push({name:f.name, file:f, base:pageNo});
+      if (r.xlsx) xlStu += r.students; else pdfs.push({name:f.name, file:f, base:pageNo});
       pageNo += r.pages;
       if (r.scan) warnScan.push(f.name);
       if (r.table) tableFiles++;
@@ -2162,11 +2276,11 @@ async function handleFiles(fileList){
     }
     setOrigPdfs(pdfs);
     textEl.value = chunks.join('\n\n');
-    setStatus(`불러오기 완료 (${pageNo}쪽${tableFiles ? ', 종합일람표 모양으로 읽음' : ''}). 추출된 본문을 확인하고 필요하면 고친 뒤 점검하세요.` +
+    setStatus(`불러오기 완료 (${xlStu ? `엑셀 종합일람표, 학생 ${xlStu}명` + (pageNo ? ', ' : '') : ''}${pageNo ? `${pageNo}쪽` : ''}${tableFiles && pageNo ? ', 종합일람표 모양으로 읽음' : ''}). 추출된 본문을 확인하고 필요하면 고친 뒤 점검하세요.` +
       (warnScan.length ? ` ⚠ ${warnScan.join(', ')}: 글자가 거의 없습니다. 스캔(이미지) PDF로 보입니다.` : ''), warnScan.length > 0);
     run();
   } catch(err){
-    console.error(err); setStatus(err.message || 'PDF를 읽는 중 오류가 발생했습니다.', true);
+    console.error(err); setStatus(err.message || '파일을 읽는 중 오류가 발생했습니다.', true);
   }
 }
 
@@ -2689,6 +2803,19 @@ function download(name, content, type){
 }
 const stamp = () => new Date().toISOString().slice(0,10);
 $('saveTxt').onclick = () => textEl.value && download(`생활기록부_수정본_${stamp()}.txt`, textEl.value, 'text/plain;charset=utf-8');
+// 지금 보이는 점검 결과를 반별 보고서와 같은 모양의 HTML로 저장 (무시한 항목은 빼고, ‘참고’는 보기 설정대로)
+let singleName = '';
+$('saveReport').onclick = () => {
+  if (checkedText == null){ alert('먼저 [맞춤법 점검 실행]을 눌러 주세요.'); return; }
+  const sel = batchSel != null ? batch.find(x => x.id === batchSel) : null;
+  const m = (checkedText.slice(0, 600).match(/([1-6])\s*학년\s*(\d{1,2})\s*반/));
+  const cls = sel ? sel.cls : m ? `${m[1]}학년 ${+m[2]}반` : (singleName.replace(/\.[^.]+$/, '') || '점검 결과');
+  const sc = lastScope;
+  const b = {cls, name:sel ? sel.name : singleName, text:checkedText, vtext:sc && sc.vtext,
+             findings:findings.filter(f => !ignored.has(f.id)),
+             students:sc && sc.regions ? [...new Set(sc.regions.map(r => r.student).filter(Boolean))] : []};
+  download(reportFileName(b), reportHTML(b, !levelOff.has('info'), sortMode), 'text/html;charset=utf-8');
+};
 $('saveCsv').onclick = () => {
   const list = visible(); if (!list.length) return;
   const q = s => `"${String(s ?? '').replace(/"/g,'""')}"`;
@@ -2754,7 +2881,7 @@ $('hPaste').onclick = () => {
 // 넣은 파일 보고 화면 고르기: PDF가 둘 이상이면 여러 반, 아니면 한 반
 function routeFiles(files){
   files = [...files];
-  const pdfs = files.filter(f => /\.pdf$/i.test(f.name));
+  const pdfs = files.filter(f => /\.(pdf|xlsx)$/i.test(f.name));
   if (pdfs.length >= 2 || (viewMode === 'batch' && pdfs.length)){
     setMode('batch'); addBatchFiles(files.map(f => ({file:f, path:f.webkitRelativePath || f.name})));
   } else handleFiles(files);
@@ -2804,17 +2931,17 @@ function addBatchFiles(list){
   for (const {file, path} of list){
     const name = file.name;
     if (/^\.|^~\$|thumbs\.db$/i.test(name)) continue;
-    const isPdf = /\.pdf$/i.test(name);
-    if (!isPdf && !/\.hwpx?$/i.test(name)){ ignoredN++; continue; }
+    const isPdf = /\.(pdf|xlsx)$/i.test(name);
+    if (!isPdf && !/\.(hwpx?|xls)$/i.test(name)){ ignoredN++; continue; }
     if (batch.some(b => b.path === path && b.size === file.size)) continue;   // 같은 파일 두 번 넣기 방지
     const c = classOf(name);
     const it = {id:++bSeq, name, path, size:file.size, cls:c.label, key:c.key, file, status:isPdf ? 'wait' : 'skip',
-                msg:isPdf ? '' : '한글 파일은 일괄 점검하지 않습니다 (PDF로 뽑아 주세요)'};
+                msg:isPdf ? '' : /\.xls$/i.test(name) ? '예전 엑셀(.xls)은 읽지 못합니다 (.xlsx로 다시 저장해 주세요)' : '한글 파일은 일괄 점검하지 않습니다 (PDF나 엑셀로 뽑아 주세요)'};
     batch.push(it); isPdf ? added++ : skipped++;
   }
   batchKey = batchSettingsKey();
   renderBatch();
-  if (!added && !skipped) setBStatus(ignoredN ? 'PDF 파일이 없습니다.' : '새로 넣은 파일이 없습니다.');
+  if (!added && !skipped) setBStatus(ignoredN ? 'PDF·엑셀 파일이 없습니다.' : '새로 넣은 파일이 없습니다.');
   if (added) runBatch();
 }
 
@@ -2828,7 +2955,7 @@ async function runBatch(){
       if (!it || batchStop) break;
       it.status = 'read'; it.prog = ''; renderBatch();
       try {
-        const r = await pdfToText(it.file, (i, n) => { it.prog = `${i}/${n}쪽`; renderBatchProgress(); updateRow(it); }, {mode, strip});
+        const r = await docToText(it.file, (i, n) => { it.prog = `${i}/${n}쪽`; renderBatchProgress(); updateRow(it); }, {mode, strip});
         it.pages = r.pages; it.scan = r.scan; it.table = r.table; it.text = r.text;
         if (it.key[0] === 99){      // 파일 이름에 반이 없으면 본문 맨 앞의 'n학년 n반'으로
           const m = it.text.slice(0, 400).match(/([1-6])\s*학년\s*(\d{1,2})\s*반/);
@@ -2839,7 +2966,7 @@ async function runBatch(){
         if (batchSel == null && it.status === 'done' && viewMode === 'batch'){ renderBatch(); openBatchItem(it, {quiet:true}); }
       } catch(err){
         console.error(err); it.status = 'fail';
-        it.msg = /Invalid PDF|PDF header|structure/i.test(err && err.message || '') ? 'PDF 파일이 깨졌거나 PDF가 아닙니다' : '읽지 못했습니다: ' + (err && err.message || err);
+        it.msg = /Invalid PDF|PDF header|structure/i.test(err && err.message || '') ? 'PDF 파일이 깨졌거나 PDF가 아닙니다' : /\.xlsx?$/i.test(it.name) ? (err && err.message || '엑셀을 읽지 못했습니다') : '읽지 못했습니다: ' + (err && err.message || err);
       }
       // File은 디스크 위 파일을 가리키는 손잡이일 뿐(내용을 메모리에 들고 있지 않음) → [자세히]의 원본 보기용으로 둠
       renderBatch();
@@ -2907,7 +3034,7 @@ function rowHTML(b, i){
   const [sc, st] = statusCell(b), d = b.status === 'done';
   const n = (k, cls) => d ? `<td class="num ${b.n[k] ? cls : 'zero'}">${b.n[k]}</td>` : '<td class="num zero">–</td>';
   return `<td class="num" style="color:var(--muted)">${i + 1}</td><td class="cls">${h(b.cls)}</td><td class="file">${h(b.path)}</td>
-    <td class="num">${d ? b.pages : '–'}</td><td class="num">${d ? b.students.length : '–'}</td>${n('error', 'e')}${n('warn', 'w')}${n('info', 'i')}
+    <td class="num">${d && b.pages ? b.pages : '–'}</td><td class="num">${d ? b.students.length : '–'}</td>${n('error', 'e')}${n('warn', 'w')}${n('info', 'i')}
     <td class="st ${sc}">${h(st)}</td>
     <td class="act">${d ? `<button class="small" data-act="open" data-id="${b.id}">자세히</button> <button class="small" data-act="report" data-id="${b.id}" title="이 반의 보고서만 저장">보고서</button>` : ''}</td>`;
 }
@@ -2969,7 +3096,7 @@ $('bTable').addEventListener('click', e => {
 function openBatchItem(b, opt = {}){
   if (hwpx && hwpx.changes && !confirm('고친 HWPX를 아직 저장하지 않았습니다. 닫고 이 반을 열까요?')) return;
   hwpx = null; setHwpxMode(false); $('fromBatch').classList.remove('on');
-  setOrigPdfs(b.file ? [{name:b.name, file:b.file, base:0}] : []);
+  setOrigPdfs(b.file && /\.pdf$/i.test(b.name) ? [{name:b.name, file:b.file, base:0}] : []);   // 엑셀은 원본 보기 없음
   textEl.value = b.text; stuFilter = ''; levelOff.clear(); catOff.clear();
   gradeHint = b.key[0] >= 1 && b.key[0] <= 6 ? b.key[0] : 0;
   batchSel = b.id;
@@ -2999,7 +3126,7 @@ window.addEventListener('dragleave', () => { if (--dragDepth <= 0) dragOff(); })
 window.addEventListener('drop', async e => {
   e.preventDefault(); dragOff();
   const g = grabDrop(e.dataTransfer);
-  const nPdf = g.files.filter ? g.files.filter(f => /\.pdf$/i.test(f.name)).length : [...g.files].filter(f => /\.pdf$/i.test(f.name)).length;
+  const nPdf = [...g.files].filter(f => /\.(pdf|xlsx)$/i.test(f.name)).length;
   if (inBatchMode() || dropHasDir(g) || nPdf >= 2){
     if (!inBatchMode()) setMode('batch');
     setBStatus('끌어다 놓은 파일을 읽는 중…');
