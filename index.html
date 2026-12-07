@@ -428,13 +428,20 @@
   #setFileMsg:empty{display:none}
   /* 결과 카드의 과목·창체 항목 이름표 (v0.30) */
   .item .top .part{font-size:12px;font-weight:600;border-radius:4px;padding:0 7px;color:var(--sec,#37352f);background:var(--sec-line,#e3e2e0)}
+/* 출결 확인 명단 (v0.34) */
+.attBox{border:1px solid var(--line,#e9e9e7);border-radius:6px;padding:10px 14px;margin:0 0 12px}
+.attBox .attT{font-weight:700;margin-bottom:4px}
+.attBox .attG{margin:8px 0} .attBox .attG.error b{color:#d44c47} .attBox .attG.warn b{color:#cb7b00} .attBox .n{color:#9b9a97;font-size:13px}
+.attBox .attN{font-size:12.5px;color:#787774}
+.attBox .attL{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
+.attBox .attP{background:#f1f1ef;border-radius:4px;padding:1px 8px;font-size:13.5px;cursor:pointer} .attBox .attP:hover{background:#e3e2e0} .attBox .attP small{color:#9b9a97}
 </style>
 </head>
 <body>
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.33</span>
+  <span class="ver">초안 v0.34</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -2080,9 +2087,21 @@ function partSpans(sc){
 }
 // 학생·반 단위 점검 (성적처리 계획): 같은 반 행특 복붙, 교과 중복·누락·문장 수, 자율동아리 개수, 개근
 const SUBJ_MAX_SENT = 2;   // 교과별 문장 수 알림 기준: 학기당 1문장 × 2학기
+// 출결 지적 → 종류별 학생 명단 (결과 칸·보고서 공용)
+const ATT_GROUPS = [['gaegeun', '개근 입력 바람', '결석·지각·조퇴·결과가 모두 0인데 출결 특기사항에 ‘개근’이 없는 학생'],
+                    ['days', '수업일수가 안 맞는 학생', ''], ['daysNone', '수업일수 숫자가 없는 학생', ''],
+                    ['gaegeunBad', '개근을 지워야 할 학생', '결석·지각·조퇴·결과가 있는데 ‘개근’이 입력된 학생']];
+function attGroups(list){
+  return ATT_GROUPS.map(([k, title, note]) => {
+    const fs = list.filter(f => f.att === k);
+    if (k === 'days' && fs.length){ const m = fs[0].msg.match(/기준 (\d+)일(, [^)]*)?/); if (m) note = `기준 수업일수 ${m[1]}일${m[2] ? ' (설정에 수업일수를 적지 않아 같은 반에서 가장 많은 값과 비교)' : ''}`; }
+    return {k, title, note, level:fs.some(f => f.level === 'error') ? 'error' : 'warn',
+            items:fs.map(f => ({f, who:f.student || '(이름 미확인)', extra:k === 'days' ? (f.msg.match(/\d+일/) || [''])[0] : ''}))};
+  }).filter(g => g.items.length);
+}
 function regionChecks(sc, cfg){
   const V = sc.vtext, out = [], cats = cfg.cats || {};
-  const add = (cat, level, s, e, msg, sug) => { if (cats[cat] !== false && e > s) out.push({cat, level, start:s, end:e, wrong:V.slice(s, e), sug:sug || '(확인)', msg}); };
+  const add = (cat, level, s, e, msg, sug, att) => { if (cats[cat] !== false && e > s) out.push({cat, level, start:s, end:e, wrong:V.slice(s, e), sug:sug || '(확인)', msg, ...(att ? {att} : {})}); };
   const byStu = k => { const m = new Map(); sc.regions.forEach((r, i) => { if (secKey(r.section) !== k) return; const key = r.student || '#' + i; (m.get(key) || m.set(key, []).get(key)).push(r); }); return m; };
   const who = key => key.startsWith('#') ? '이름 모르는 학생' : key;
   // 1) 행특: 같은 반 다른 학생과 똑같은 문장
@@ -2159,8 +2178,8 @@ function regionChecks(sc, cfg){
     { const ls = r.vStart + V.slice(r.vStart, r.vEnd).indexOf(lm[0]); days.push({d:num('수업일수'), s:ls, e:ls + lm[0].length}); }
     const ns = ['결석', '지각', '조퇴', '결과'].map(num); if (ns.some(v => v === null)) continue;
     const note = t.replace(lm[0], ''), gi = note.indexOf('개근'), ls = r.vStart + V.slice(r.vStart, r.vEnd).indexOf(lm[0]);
-    if (ns.every(v => v === 0) && gi < 0) add('기재요령', 'warn', ls, ls + lm[0].length, '결석·지각·조퇴·결과가 모두 0입니다. 출결 특기사항에 ‘개근’을 입력했는지 확인하세요. (개근 일괄입력)', '(개근)');
-    if (ns.some(v => v > 0) && gi >= 0){ const p = V.indexOf('개근', r.vStart); if (p >= 0) add('기재요령', 'error', p, p + 2, '결석·지각·조퇴·결과가 있는데 ‘개근’이 입력되어 있습니다. (개근: 1년 동안 결석·지각·조퇴·결과가 한 번도 없는 경우)', '(개근 삭제)'); }
+    if (ns.every(v => v === 0) && gi < 0) add('기재요령', 'warn', ls, ls + lm[0].length, '개근 입력 바람', '(개근)', 'gaegeun');
+    if (ns.some(v => v > 0) && gi >= 0){ const p = V.indexOf('개근', r.vStart); if (p >= 0) add('기재요령', 'error', p, p + 2, '결석·지각·조퇴·결과가 있는데 개근 입력됨', '(개근 지우기)', 'gaegeunBad'); }
   }
   // 5) 수업일수: 설정에 적은 수업일수와 같은지 (비워 두면 같은 반에서 가장 많은 값과 비교)
   const known = days.filter(x => x.d != null);
@@ -2171,8 +2190,8 @@ function regionChecks(sc, cfg){
     if (n >= known.length * 0.5){ want = m; how = '같은 반 다른 학생들의 수업일수'; }
   }
   if (want) for (const x of days){
-    if (x.d == null){ if (known.length || cfg.schoolDays) add('기재요령', 'warn', x.s, x.e, `수업일수 숫자를 찾지 못했습니다. (${how} ${want}일)`, '(수업일수 확인)'); }
-    else if (x.d !== want) add('기재요령', cfg.schoolDays ? 'error' : 'warn', x.s, x.e, `수업일수가 ${x.d}일입니다. ${how}는 ${want}일입니다.`, `(수업일수 ${want})`);
+    if (x.d == null){ if (known.length || cfg.schoolDays) add('기재요령', 'warn', x.s, x.e, `수업일수 숫자 없음 (기준 ${want}일)`, '(수업일수 확인)', 'daysNone'); }
+    else if (x.d !== want) add('기재요령', cfg.schoolDays ? 'error' : 'warn', x.s, x.e, `수업일수 ${x.d}일 (기준 ${want}일${cfg.schoolDays ? '' : ', 같은 반에서 가장 많은 값'})`, `(수업일수 ${want})`, 'days');
   }
   return out;
 }
@@ -2360,13 +2379,22 @@ function render(){
   sel.style.display = studs.length ? '' : 'none';
   sel.innerHTML = `<option value="">학생 전체 (${studs.length}명)</option>` +
     studs.map(n => `<option value="${h(n)}"${n === stuFilter ? ' selected' : ''}>${h(n)} (${active.filter(f => f.student === n).length}건)</option>`).join('');
-  // 결과 목록
-  const list = sortFindings(visible(), sortMode);
+  // 결과 목록 (출결은 맨 위에 종류별 명단으로, 학생마다 카드는 만들지 않음)
+  const all = sortFindings(visible(), sortMode), list = all.filter(f => !f.att);
   resultsEl.innerHTML = '';
+  const ag = attGroups(all);
+  if (ag.length){
+    const box = document.createElement('div'); box.className = 'attBox';
+    box.innerHTML = '<div class="attT">📋 출결 확인</div>' + ag.map(g =>
+      `<div class="attG ${g.level}"><b>${h(g.title)}</b> <span class="n">${g.items.length}명</span>${g.note ? `<div class="attN">${h(g.note)}</div>` : ''}` +
+      `<div class="attL">${g.items.map(x => `<span class="attP" data-id="${x.f.id}" title="본문에서 보기">${h(x.who)}${x.extra ? ` <small>${h(x.extra)}</small>` : ''}</span>`).join('')}</div></div>`).join('');
+    box.addEventListener('click', e => { const p = e.target.closest('.attP'); if (p){ const f = findings[+p.dataset.id]; if (f) gotoFinding(f); } });
+    resultsEl.appendChild(box);
+  }
   if (!findings.length){
     resultsEl.innerHTML = checkedText ? '<div class="empty">찾은 항목이 없습니다. 👍<br><small>규칙 기반 점검이므로 최종 검토는 꼭 직접 해 주세요.</small></div>'
                                       : '<div class="empty">PDF를 불러오거나 텍스트를 입력한 뒤<br>[맞춤법 점검 실행]을 누르세요.</div>';
-  } else if (!list.length){
+  } else if (!all.length){
     resultsEl.innerHTML = '<div class="empty">표시할 항목이 없습니다. (필터 확인)</div>';
   }
   const text = checkedText || '';
@@ -3158,11 +3186,14 @@ function sentenceAround(text, s, e){
 // 보고서에 보일 문맥: 검사용 본문(학생·영역별로 이어 붙인 글)이 있으면 그것에서, 없으면 원래 본문에서
 const ctxOf = (b, f) => (b.vtext && f.vstart !== undefined) ? sentenceAround(b.vtext, f.vstart, f.vend) : sentenceAround(b.text, f.start, f.end);
 function reportHTML(b, withInfo, mode = bSortMode){
-  const list = b.findings.filter(f => withInfo || f.level !== 'info');
+  const all = b.findings.filter(f => withInfo || f.level !== 'info'), list = all.filter(f => !f.att);
+  const ag = attGroups(all);
+  const attBox = ag.length ? `<div class="attBox"><div class="attT">📋 출결 확인</div>${ag.map(g =>
+    `<div class="attG ${g.level}"><b>${h(g.title)}</b> <small>${g.items.length}명</small>${g.note ? `<div class="attN">${h(g.note)}</div>` : ''}<div class="attL">${g.items.map(x => `<span class="attP">${h(x.who)}${x.extra ? ` <small>${h(x.extra)}</small>` : ''}</span>`).join('')}</div></div>`).join('')}</div>` : '';
   const byStu = new Map();
   for (const f of list){ const k = f.student || '(이름 미확인)'; if (!byStu.has(k)) byStu.set(k, []); byStu.get(k).push(f); }
   const clean = b.students.filter(n => !byStu.has(n));
-  const cnt = k => list.filter(f => f.level === k).length;
+  const cnt = k => all.filter(f => f.level === k).length;
   const itemHTML = f => {
     const c = ctxOf(b, f);
     return `<div class="it ${f.level}${f.section ? ' sec-' + secKey(f.section) : ''}"><div class="top">${f.part ? `<span class="part">${h(f.part)}</span>` : ''}<span class="lv">${LEVEL_NAME[f.level]}</span><span class="w">${h(vis(f.wrong))}</span>` +
@@ -3199,7 +3230,7 @@ function reportHTML(b, withInfo, mode = bSortMode){
     stuBody += body;
   }
   const sec1 = mode === 'sec';
-  const body = !list.length ? '<p class="none">찾은 항목이 없습니다. 👍</p>' :
+  const body = !list.length ? (all.length ? '' : '<p class="none">찾은 항목이 없습니다. 👍</p>') :
     `<input type="radio" name="view" id="vStu"${sec1 ? '' : ' checked'}><input type="radio" name="view" id="vSec"${sec1 ? ' checked' : ''}>
 <div class="seg">정렬: <label for="vStu">이름별</label><label for="vSec">영역별</label></div>
 <div class="byStu">${stuBody}</div>
@@ -3238,11 +3269,15 @@ h2.sh .pill{font-size:20px;padding:1px 10px;font-weight:700}
 #vStu:checked~.seg label[for=vStu]::after,#vSec:checked~.seg label[for=vSec]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:#37352f}
 .bySec{display:none} #vSec:checked~.byStu{display:none} #vSec:checked~.bySec{display:block}
 @media print{body{margin:0;max-width:none;padding:0} .seg{display:none}}
+.attBox{margin-top:24px;border:1px solid #e9e9e7;border-radius:6px;padding:12px 16px;break-inside:avoid} .attT{font-weight:700;margin-bottom:6px}
+.attG{margin:8px 0} .attG.error b{color:#d44c47} .attG.warn b{color:#cb7b00} .attN{font-size:13px;color:#787774}
+.attL{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px} .attP{background:#f1f1ef;border-radius:4px;padding:1px 8px;font-size:14px} .attP small{color:#9b9a97}
 </style></head><body>
 <div class="pi">📝</div>
 <h1>${h(b.cls)} 학교생활기록부 맞춤법 점검 결과</h1>
 <p class="meta">파일: ${h(b.name)} · 점검일: ${stamp()} · 학생 ${b.students.length}명 · 오류 ${cnt('error')}건 · 확인 권장 ${cnt('warn')}건${withInfo ? ` · 참고 ${cnt('info')}건` : ''}</p>
 <div class="note">규칙에 따라 자동으로 찾은 결과입니다. <b class="e">오류</b>는 고쳐야 할 가능성이 높은 것, <b class="w">확인 권장</b>은 문맥에 따라 맞을 수도 있으니 읽어 보고 판단해 주세요. 고칠 때는 나이스에서 직접 고쳐 주세요. 모든 오류를 찾지는 못하므로 최종 검토는 꼭 직접 해 주세요.</div>
+${attBox}
 ${body}
 ${clean.length ? `<p class="clean">찾은 항목이 없는 학생: ${clean.map(h).join(', ')}</p>` : ''}
 </body></html>`;
