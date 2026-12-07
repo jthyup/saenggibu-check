@@ -432,7 +432,7 @@
 <header>
   <span class="logo">📝</span>
   <h1>초등 학교생활기록부 맞춤법 점검기</h1>
-  <span class="ver">초안 v0.27</span>
+  <span class="ver">초안 v0.28</span>
   <span class="lock" title="입력 내용은 이 컴퓨터의 브라우저 안에서만 처리됩니다. 외부 서버 전송은 보안 정책(CSP)으로 차단되어 있습니다."><svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>내 컴퓨터에서만 처리 · 외부 전송 차단</span>
 </header>
 
@@ -1014,10 +1014,21 @@ function wrapGlue(a, b){
 }
 
 // 한 쪽의 글자 조각들을 줄 단위로 재구성
-const toParts = items => items.filter(it => it.str !== undefined).map(it => ({
-  s: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0,
-  h: Math.abs(it.transform[3]) || it.height || 10
-})).filter(p => p.s.length);
+// D: PDF 좌표 → '화면에 보이는 방향' 좌표(왼쪽 아래 0, 위로 +). 세로 종이를 돌려 보이게 저장한 PDF(/Rotate 90)도
+// 보이는 그대로 읽기 위해. (안 쓰면 가로줄 대신 세로로 읽혀 글자가 뒤섞임)
+const matMul = (m, n) => [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]];
+const viewMat = page => { const vp = page.getViewport({scale:1}), t = vp.transform; return [t[0], -t[1], t[2], -t[3], t[4], vp.height - t[5]]; };
+const toParts = (items, D = [1,0,0,1,0,0]) => {
+  const seen = new Set();
+  return items.filter(it => it.str !== undefined).map(it => {
+    const m = matMul(D, it.transform);
+    return {s: it.str, x: m[4], y: m[5], w: it.width || 0, h: Math.hypot(m[2], m[3]) || it.height || 10};
+  }).filter(p => {
+    if (!p.s.length) return false;
+    const k = p.s + '|' + Math.round(p.x) + '|' + Math.round(p.y);   // 굵게 보이려고 같은 자리에 두 번 그린 글자는 하나만
+    if (seen.has(k)) return false; seen.add(k); return true;
+  });
+};
 // 같은 높이의 조각을 한 줄로: [{y, h, cells:[문자열…]}] (가로로 멀리 떨어진 조각은 다른 칸으로 나눔)
 function partsToLineObjs(parts){
   parts = parts.slice().sort((a,b) => (b.y - a.y) || (a.x - b.x));
@@ -1095,10 +1106,10 @@ function findTableLayout(parts, rules){
 }
 
 // 그려진 선(표 테두리) 모으기: 세로줄 x, 가로줄 y
-async function pageRules(page, OPS){
+async function pageRules(page, OPS, D = [1,0,0,1,0,0]){
   const ol = await page.getOperatorList();
-  let ctm = [1,0,0,1,0,0]; const stack = [];
-  const mul = (m, n) => [m[0]*n[0]+m[2]*n[1], m[1]*n[0]+m[3]*n[1], m[0]*n[2]+m[2]*n[3], m[1]*n[2]+m[3]*n[3], m[0]*n[4]+m[2]*n[5]+m[4], m[1]*n[4]+m[3]*n[5]+m[5]];
+  let ctm = D; const stack = [];
+  const mul = matMul;
   const ap = (x, y) => [ctm[0]*x + ctm[2]*y + ctm[4], ctm[1]*x + ctm[3]*y + ctm[5]];
   const V = [], H = []; let pend = [];
   const seg = (a, b) => pend.push([a, b]);
@@ -1106,7 +1117,7 @@ async function pageRules(page, OPS){
   for (let i = 0; i < ol.fnArray.length; i++){
     const fn = ol.fnArray[i], args = ol.argsArray[i];
     if (fn === OPS.save) stack.push(ctm);
-    else if (fn === OPS.restore) ctm = stack.pop() || [1,0,0,1,0,0];
+    else if (fn === OPS.restore) ctm = stack.pop() || D;
     else if (fn === OPS.transform) ctm = mul(ctm, args);
     else if (fn === OPS.constructPath){
       const [ops, co] = args; let j = 0, cur = null, start = null;
@@ -1302,9 +1313,9 @@ async function extractPdf(file, onProgress){
   for (let i = 1; i <= doc.numPages; i++){
     const page = await doc.getPage(i);
     const tc = await page.getTextContent();
-    const parts = toParts(tc.items), hasHeader = !!headerParts(parts);
+    const D = viewMat(page), parts = toParts(tc.items, D), hasHeader = !!headerParts(parts);
     let rules = null;
-    if (hasHeader || pages.some(p => p.layout)){ try { rules = await pageRules(page, pdfjsLib.OPS); } catch(e){ console.warn('표 선 읽기 실패', e); } }
+    if (hasHeader || pages.some(p => p.layout)){ try { rules = await pageRules(page, pdfjsLib.OPS, D); } catch(e){ console.warn('표 선 읽기 실패', e); } }
     const layout = hasHeader ? findTableLayout(parts, rules) : null;
     pages.push({parts, layout, rules});
     page.cleanup();
@@ -2348,10 +2359,14 @@ function pdfRectsFor(p, idx, f){
   for (const [k, j] of sel){ const r = byItem.get(k); if (r){ r[0] = Math.min(r[0], j); r[1] = Math.max(r[1], j); } else byItem.set(k, [j, j]); }
   const W = p.vp.width, H = p.vp.height, out = [];
   for (const [k, [j0, j1]] of byItem){
-    const it = idx.items[k], [, b, , dd, e, ff] = it.transform, n = it.str.length;
-    const hgt = it.height || Math.hypot(b, dd) || 8, x0 = e + it.width * j0 / n, x1 = e + it.width * (j1 + 1) / n;
-    const [rx0, ry0, rx1, ry1] = p.vp.convertToViewportRectangle([x0, ff - hgt * 0.25, x1, ff + hgt * 0.95]);
-    out.push({l: Math.min(rx0, rx1) / W * 100, t: Math.min(ry0, ry1) / H * 100, w: Math.abs(rx1 - rx0) / W * 100, h: Math.abs(ry1 - ry0) / H * 100});
+    // 글자 진행 방향(u)·위 방향(v)을 따라 네 귀퉁이를 잡아 화면 좌표로 (돌려 저장한 쪽에서도 맞게)
+    const it = idx.items[k], [a, b, c, dd, e, ff] = it.transform, n = it.str.length;
+    const la = Math.hypot(a, b) || 1, lc = Math.hypot(c, dd) || 1, ux = a / la, uy = b / la, vx = c / lc, vy = dd / lc;
+    const hgt = it.height || lc || 8, s0 = it.width * j0 / n, s1 = it.width * (j1 + 1) / n;
+    const pts = [[s0, -0.25], [s1, -0.25], [s0, 0.95], [s1, 0.95]].map(([s, t]) =>
+      p.vp.convertToViewportPoint(e + ux * s + vx * hgt * t, ff + uy * s + vy * hgt * t));
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), l = Math.min(...xs), tp = Math.min(...ys);
+    out.push({l: l / W * 100, t: tp / H * 100, w: (Math.max(...xs) - l) / W * 100, h: (Math.max(...ys) - tp) / H * 100});
   }
   return out;
 }
